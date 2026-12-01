@@ -12,7 +12,7 @@ Redact credentials, private code, and prompts before sharing logs.
 
 - Operating system and version:
 - Workshop commit and date:
-- Assistant and version (`claude --version`, `codex --version` or `agent --version`):
+- Assistant and version (`claude --version`, `codex --version` or `cursor-agent --version`):
 - Model and settings used:
 - Output of `bash check_setup.sh`:
 

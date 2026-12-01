@@ -456,7 +456,7 @@ The first score varies a little between runs because of the random cases. One sc
 - The same agent with `max_attempts=2` proves the budget exit.
 - `stuck()` submits the same wrong answer forever. It proves the no-progress exit fires after `patience` stale attempts.
 
-`test_loop.py` holds seven automated tests covering these, including one that confirms the agent actually receives the checker's feedback. Run them with `python3 -m pytest -q`.
+`test_loop.py` holds seven automated tests covering these, including one that confirms the agent actually receives the checker's feedback. Run them with `python3 -m pytest -q`, which reports 11 passed: these seven and four for the Lesson 7 script.
 
 **Exercises.**
 
@@ -536,7 +536,7 @@ export ANTHROPIC_API_KEY=...
 python3 deep_agents_loop.py
 ```
 
-This script uses only the calls shown in the quickstart (`create_deep_agent` with a model, tools and system prompt, then `invoke`). It was not run when this workbook was built, and the library changes often, so check the quickstart if a call fails.
+This script uses only the calls shown in the quickstart (`create_deep_agent` with a model, tools and system prompt, then `invoke`). Those calls were compared with the published docs on December 1, 2026, and `test_deep_agents.py` tests the two tools, the three exits and those arguments against a stand-in for the package. The script has not been run against the real library or a model, and the library changes often, so check the quickstart if a call fails.
 
 **Exercises.**
 
@@ -674,14 +674,14 @@ git add -A && git commit -m "Spec and acceptance tests for <topic>"
 git tag -f acceptance
 ```
 
-The `acceptance` tag must point to a commit with at least one tracked, non-placeholder file under `tests/acceptance/` before you can run `./loop.sh build`. Planning can run before the tag exists. At build startup, `loop.sh` pins the tagged commit and checks the acceptance files against it. Changes, additions, deletion of individual files and removal of the entire directory prevent a successful build.
+The `acceptance` tag must point to a commit with at least one tracked, non-placeholder file under `tests/acceptance/` before you can run `./loop.sh build`. If your project keeps such tests elsewhere, set `ACCEPTANCE_DIR` in `loop.conf` to that folder: every mention of `tests/acceptance/` in this workbook then means yours. Planning can run before the tag exists. At build startup, `loop.sh` pins the tagged commit and checks the acceptance files against it. Changes, additions, deletion of individual files and removal of the entire directory prevent a successful build.
 
 **The same tag locks the gate.** Tests that nobody can edit are no protection if a pass can edit the script that runs them. From the tagged commit on, `loop.sh` also requires `verify.sh`, `loop.sh`, `loop.conf` and `PROMPT_review.md` to match that commit. A pass that changes one of them fails verification with "locked files changed", whatever its own checks say. Bash reads `loop.sh` whole before it runs it, so a pass cannot change the loop that is already running.
 
 Two things follow.
 
 - **Changing a locked file is an approval.** For one run, set the value in the environment: `MAX_USD=5 ./loop.sh build`. To change the file, commit the change and move the tag with `git tag -f acceptance`. Read the diff first, and move the tag only between builds: the review covers the changes since the tagged commit.
-- **The lock covers the files it names.** Your checks also depend on files it does not know about, such as `pytest.ini`, `conftest.py`, `package.json` or a Makefile. List those in `LOCKED_PATHS` in `loop.conf`. No lock covers code that behaves well only under test. That is the reviewer's job, and for runs you will not watch, the job of trusted verification in [Lesson 12](#lesson-12-operate-and-tune-it).
+- **The lock covers the files it names.** Your checks also depend on files it does not know about, such as `pytest.ini`, `conftest.py`, `package.json` or a Makefile. List those in `LOCKED_PATHS` in `loop.conf`. `harness_check.sh` shows what is locked and tells you when nothing is. No lock covers code that behaves well only under test. That is the reviewer's job, and for runs you will not watch, the job of trusted verification in [Lesson 12](#lesson-12-operate-and-tune-it).
 
 **The attacks, on the example.** These results come from running each cheat against `example/tests/acceptance/`:
 
@@ -1054,7 +1054,7 @@ Good first tasks have an answer a program can verify: a data transform, a parser
 - [ ] Baseline journal from Lesson 0, with re-prompts, manual checks and minutes
 - [ ] `loop-setup` ran, and `./verify.sh` runs your real checks
 - [ ] Spec and acceptance tests written, attacked, committed and locked with `git tag -f acceptance`
-- [ ] `LOCKED_PATHS` in `loop.conf` names the files your checks depend on, and `./verify.sh` leaves `git status` clean
+- [ ] `ACCEPTANCE_DIR` in `loop.conf` names the folder of your approved tests, `LOCKED_PATHS` names the files your checks depend on, and `./verify.sh` leaves `git status` clean
 - [ ] Loop branch starts from the same project commit as the baseline. `./loop.sh plan` wrote a plan that you read, corrected and approved with a commit
 - [ ] `./loop.sh build 3` ran while you read the logs
 - [ ] At least one sign added to `PROMPT_build.md` or `AGENTS.md`
@@ -1064,6 +1064,8 @@ Good first tasks have an answer a program can verify: a data transform, a parser
 **Check the ladder.** At the root of your repository, `bash /path/to/loop_workshop/coding_loop_kit/harness_check.sh` should now report rung 5 of 5.
 
 **Compare.** Use the [capstone run worksheet](capstone-run.md) to test both finished implementations against the same approved suite and account for any differences in the task or tool configuration. Compare active time, including plan approval and final review, and record setup time and elapsed time separately. Bring the worksheet, approved plan, final verification output and one lesson you added to the project instructions or build prompt. Treat one pair of runs as an observation about that task.
+
+**Report it.** Open a [capstone report](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/issues/new?template=capstone-report.md) with your numbers and the places where this workbook failed you. No one outside the project has reported a finished capstone yet, so yours decides what the next learner reads. A run that did not pass is worth reporting too.
 
 ## Teaching notes
 

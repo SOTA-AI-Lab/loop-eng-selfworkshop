@@ -102,8 +102,8 @@ installs all of them.
 ```bash
 git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
 cd loop_workshop
-bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 59 passed, 0 failed
-bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 19 passed, 0 failed
+bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 65 passed, 0 failed
+bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 27 passed, 0 failed
 
 cd /path/to/your/repository
 bash /path/to/loop_workshop/check_setup.sh                    # checks the live assistant setup from this project
@@ -146,23 +146,23 @@ Each rung is useful without the next. You can stop at any rung.
 | `SPEC.md`, `checker.py`, `candidates.py`, `attacks.py` | Part 1, Lessons 2 and 3: a spec, a checker and the attacks on it | no |
 | `harness.py`, `scripted_agents.py`, `run_demo.py`, `test_loop.py` | Lessons 4 and 5: a loop with three exits, tested with scripted agents | no |
 | `memory.py`, `llm_agent.py` | Lesson 6: notes between runs, and the loop with a real model | `llm_agent.py` only |
-| `deep_agents_loop.py` | Lesson 7: the same loop in a framework | yes |
+| `deep_agents_loop.py`, `test_deep_agents.py` | Lesson 7: the same loop in a framework, and tests of its tools against a stand-in for the library | the script only |
 | `answers/` | Worked code for the Part 1 exercises, with tests | no |
 | `coding_loop_kit/` | Part 2: The Agent Loop prompt, four skills, `loop.sh`, `verify.sh`, the prompts, a Python and a Node example project, and tests. See [its README](coding_loop_kit/README.md) | to run the loop |
 
 ## What has been tested, and what has not
 
-Tested without a model: 93 automated tests and two scripted walkthroughs.
+Tested without a model: 111 automated tests and two scripted walkthroughs.
 GitHub Actions runs them on Linux for every push and pull request. A second
 workflow runs them on macOS (bash 3.2). It is separate because hosted Mac
 runners are not always available, and a missing runner should not hide the
 state of the code.
 
 ```bash
-python3 -m pytest -q                         # 7 passed: the Part 1 loop
+python3 -m pytest -q                         # 11 passed: the Part 1 loop and the Lesson 7 script's own logic
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
-bash coding_loop_kit/tests/test_loop.sh      # 59 passed: loop.sh, the file lock, verifier, presets, installer, example
-bash coding_loop_kit/tests/test_tools.sh     # 19 passed: setup check, harness check, and installer
+bash coding_loop_kit/tests/test_loop.sh      # 65 passed: loop.sh, the file lock, verifier, presets, installer, example
+bash coding_loop_kit/tests/test_tools.sh     # 27 passed: setup check, harness check, and installer
 bash coding_loop_kit/skill_example/run.sh    # scripted Markdown skill walkthrough
 bash coding_loop_kit/node_example/run.sh     # scripted walkthrough on a Node project
 ```
@@ -170,6 +170,11 @@ bash coding_loop_kit/node_example/run.sh     # scripted walkthrough on a Node pr
 The [validation records](docs/validation.md) list the live CLI and skill
 checks separately. To add a versioned run report, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Not yet done by anyone outside this project: the Lesson 13 capstone on their
+own repository with a live assistant. If you do it, a
+[capstone report](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/issues/new?template=capstone-report.md)
+tells the next learner what to expect, whether your run passed or not.
 
 ## Before you run a loop
 

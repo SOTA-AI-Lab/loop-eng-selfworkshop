@@ -8,7 +8,8 @@ where the lessons or the kit differ from what a real machine does.
 
 1. **Run reports.** The tests here use a scripted assistant. If you ran the
    loop with Claude Code, Codex, Cursor or another tool, open an issue with the
-   "Run report" template, even when everything worked.
+   "Run report" template, even when everything worked. If you finished
+   Lesson 13 on your own repository, use the "Capstone report" template.
 2. **Fixes to flags and install steps.** These tools change often. If a
    command in the workbook no longer matches `--help`, say which one.
 3. **Presets for other assistants.** See below.
@@ -21,10 +22,10 @@ where the lessons or the kit differ from what a real machine does.
 
 Run all four test suites from the repository root. None of them calls a model.
 
-    python3 -m pytest -q                         # 7 passed
+    python3 -m pytest -q                         # 11 passed
     python3 -m pytest -q answers/                # 8 passed
-    bash coding_loop_kit/tests/test_loop.sh      # 59 passed, 0 failed
-    bash coding_loop_kit/tests/test_tools.sh     # 19 passed, 0 failed
+    bash coding_loop_kit/tests/test_loop.sh      # 65 passed, 0 failed
+    bash coding_loop_kit/tests/test_tools.sh     # 27 passed, 0 failed
 
 If you change what the loop does, add a test for it in
 `coding_loop_kit/tests/test_loop.sh`. `coding_loop_kit/tests/fake_agent.sh`

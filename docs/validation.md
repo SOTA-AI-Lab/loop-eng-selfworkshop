@@ -7,7 +7,7 @@ lists the information needed for new reports.
 
 ## Scripted paths
 
-The automated matrix runs 93 tests on Linux and macOS, plus the
+The automated matrix runs 111 tests on Linux and macOS, plus the
 [structured-skill walkthrough](../coding_loop_kit/skill_example/README.md)
 and the [Node walkthrough](../coding_loop_kit/node_example/README.md).
 The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
@@ -68,10 +68,13 @@ The Part 1 model scripts remain optional exercises.
 
 ## Not yet covered by a live run
 
-The live checks above ran before three changes to the runner: the lock on
+The live checks above ran before four changes to the runner: the lock on
 `verify.sh`, `loop.sh`, `loop.conf` and the review prompt, the rule that a
-check must leave the checkout clean, and Cursor detection by `cursor-agent`.
-Scripted tests cover all three. A live run with each assistant should confirm
+check must leave the checkout clean, Cursor detection by `cursor-agent`, and
+the `ACCEPTANCE_DIR` setting. Scripted tests cover all four. The Lesson 7
+script has tests of its own tools against a stand-in for the `deepagents`
+package, and has not been run against the real package or a model. A live
+run with each assistant should confirm
 that a real pass and a real reviewer still finish under the lock: the reviewer
 writes `.loop/review-result` and may add tasks to the plan, and neither file
 is locked.

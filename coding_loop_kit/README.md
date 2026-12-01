@@ -19,7 +19,7 @@ paths tested with real assistants.
 | [node_example/](node_example/README.md) | A Node project and a scripted walkthrough: the same loop with `npm test` as the check |
 | [skill_example/](skill_example/README.md) | A scripted walkthrough that improves structured rules in a Markdown skill |
 | trusted/ | Reference external verifier for the duration example |
-| tests/ | 59 loop and verifier tests and 19 setup and kit tool tests |
+| tests/ | 65 loop and verifier tests and 27 setup and kit tool tests |
 
 ## Install the skills
 
@@ -81,7 +81,14 @@ whole before it runs, so a pass cannot change the loop that is running.
 - Your checks depend on files the loop does not know about. List them in
   `LOCKED_PATHS` in `loop.conf`, separated by spaces, for example
   `"pytest.ini conftest.py"` or `"package.json jest.config.js"`. Each entry
-  is a git pathspec relative to the repository root.
+  is a git pathspec relative to the repository root. `harness_check.sh`
+  shows what is locked, and says so when nothing is.
+- The approved tests do not have to live in `tests/acceptance/`. Set
+  `ACCEPTANCE_DIR` in `loop.conf` to the folder your project uses, written
+  from the repository root. To install with another folder from the start:
+  `ACCEPTANCE_DIR=spec/acceptance bash /path/to/coding_loop_kit/add-to-repo.sh`.
+  A `verify.sh` copied before this setting existed names the folder on its
+  own line: change it there too.
 
 The lock has limits. It covers the paths it is given, and nothing stops
 code that behaves well only under test. A tampered `loop.sh` also cannot be
@@ -121,7 +128,9 @@ For the duration fixture, set `TRUSTED_VERIFY` to the protected copy of
 `duration.py` at the committed SHA and the approved tests at the separately
 pinned SHA. It runs them with its own pytest configuration. Trusted mode takes
 runner settings from the operator's environment and skips the checkout's
-`loop.conf` and `VERIFY_CMD`. If `MAX_REVIEWS` is positive, it also takes
+`loop.conf` and `VERIFY_CMD`. That includes `ACCEPTANCE_DIR`: set it in the
+environment when the approved tests are not in `tests/acceptance/`. If
+`MAX_REVIEWS` is positive, it also takes
 the review prompt from the approved commit. A missing or empty approved
 prompt stops the run before launching the assistant.
 
@@ -187,8 +196,8 @@ Use a second model as reviewer with `REVIEW_AGENT_CMD`.
 
 ## Test the kit
 
-    bash tests/test_loop.sh        # expect: 59 passed, 0 failed
-    bash tests/test_tools.sh       # expect: 19 passed, 0 failed
+    bash tests/test_loop.sh        # expect: 65 passed, 0 failed
+    bash tests/test_tools.sh       # expect: 27 passed, 0 failed
     bash skill_example/run.sh      # expect: 6 skill cases passed
     bash node_example/run.sh       # expect: 15 Node tests passed (needs Node 18 or later)
 
