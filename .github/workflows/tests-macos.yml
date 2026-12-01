@@ -1,0 +1,45 @@
+name: tests on macOS
+
+# The same steps as tests.yml, on macOS and its bash 3.2. This is a separate
+# workflow because hosted Mac runners are sometimes unavailable: when GitHub
+# cannot supply one, the job is cancelled before any step runs, and that should
+# not turn the main badge red. The Intel label is used because the capacity
+# notices have been for the arm64 runners.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: macos-15-intel, Python 3.12
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python3 -m pip install pytest
+      - name: Versions
+        run: |
+          bash --version | head -n 1
+          git --version
+          python3 --version
+          node --version
+      - name: Part 1 tests
+        run: python3 -m pytest -q
+      - name: Answer key tests
+        run: python3 -m pytest -q answers/
+      - name: Loop tests (scripted assistant, no model, no cost)
+        run: bash coding_loop_kit/tests/test_loop.sh
+      - name: Tool and setup tests
+        run: bash coding_loop_kit/tests/test_tools.sh
+      - name: Scripted skill walkthrough
+        run: bash coding_loop_kit/skill_example/run.sh
+      - name: Scripted Node walkthrough
+        run: bash coding_loop_kit/node_example/run.sh

@@ -1,0 +1,9 @@
+{
+  "name": "slug-example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Node project for the coding loop walkthrough. No dependencies.",
+  "scripts": {
+    "test": "node --test tests/acceptance/slug.test.js"
+  }
+}
