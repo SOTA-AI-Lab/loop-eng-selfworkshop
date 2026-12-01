@@ -49,7 +49,7 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 
 1. **Checked.** A script that scores about 11, then 26, then 1, then 33 passes on attempt 4. The drop to 1 counts as one stale attempt, and patience is 3. With patience 1 the same script ends with no progress at attempt 3. Progress is measured against the best score so far, so a dip is tolerated for as long as patience lasts.
 2. **Checked.** Treat a failed call as a failed attempt. Catch the exception, record an attempt with score 0 and the error as its feedback, and let the existing exits decide. An agent that crashes on every call after the first ends with no progress at attempt 4. This keeps three exits and survives a brief API error. One exception: when the very first call fails before any work, stop at once, because that is a setup problem. `loop.sh` does this.
-3. **Checked.** See `test_time_budget_triggers_the_budget_exit`. The scripted agent sleeps 0.2 seconds per call and would pass on its third call. Run with `max_seconds=0.3`, the test asserts the budget exit, exactly 2 attempts, and at least 0.3 seconds elapsed. Written before the code, it fails with a TypeError, because `max_seconds` does not exist yet.
+3. **Checked.** See `test_time_budget_triggers_the_budget_exit`. The scripted agent sleeps 0.2 seconds per call and would pass on its third call. Run with `max_seconds=0.3`, the test asserts the budget exit, no third attempt, and at least 0.3 seconds elapsed. On a fast machine that is 2 attempts. On a slow one it can be 1, because the checker's time counts too. Written before the code, it fails with a TypeError, because `max_seconds` does not exist yet.
 
 ## Lesson 6: Memory, and a real model
 

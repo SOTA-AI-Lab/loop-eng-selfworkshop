@@ -104,7 +104,9 @@ class SleepsThenFails:
 def test_time_budget_triggers_the_budget_exit():
     result = solutions.run_loop(SleepsThenFails(), checker.check, SPEC, max_seconds=0.3)
     assert result.exit is Exit.BUDGET_EXHAUSTED
-    assert result.iterations == 2            # the third attempt would have passed
+    # Never the third attempt, which would have passed. The checker's time counts
+    # too, so a slow machine fits only one attempt into the budget.
+    assert result.iterations in (1, 2)
     assert result.elapsed_seconds >= 0.3
 
 
