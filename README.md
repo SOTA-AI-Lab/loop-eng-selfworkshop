@@ -15,10 +15,71 @@ loop that runs unattended in your own repository.
 
 | You want to | Go to |
 | --- | --- |
+| See a full loop without an AI account | [No-account walkthrough](#no-account-walkthrough), below |
 | Improve a repository today | [Quick start](#quick-start-add-a-harness-to-a-repository-you-already-have), below |
 | Learn it properly | [The workbook](docs/workbook.md): Lessons 0 to 13, each ending with a checkpoint you can verify |
 | Teach it | [Teaching notes](docs/workbook.md#teaching-notes) in the workbook |
 | Check your answers | [The answer key](docs/answer-key.md), and worked code in `answers/` |
+
+## No-account walkthrough
+
+Use Git, Bash, and Python 3.10+ with `venv` on macOS or Linux. The
+workshop's scripted assistant supplies prewritten changes, so you can watch
+the real loop plan, build, verify, and review without an assistant CLI or API key.
+
+**Set up a disposable project.** Clone the workshop, copy its bundled duration
+parser example, and tag the committed acceptance tests as approved.
+
+```bash
+git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git
+cd loop-eng-selfworkshop
+
+demo="$(mktemp -d)"
+python3 -m venv "$demo/.venv"
+source "$demo/.venv/bin/activate"
+python -m pip install pytest
+
+mkdir "$demo/project"
+cp -R coding_loop_kit/example/. "$demo/project/"
+cp coding_loop_kit/tests/fake_agent.sh "$demo/fake_agent.sh"
+cd "$demo/project"
+git init -q -b loop/duration
+git config --local user.name "Workshop Demo"
+git config --local user.email workshop-demo@example.invalid
+git config --local commit.gpgsign false
+git add -A
+git commit -qm "Approve the acceptance tests"
+git tag acceptance
+```
+
+**See the failing check.** Run `./verify.sh`. It should exit with code 1
+because `duration.py` is still missing.
+
+**Generate and approve the plan.** Read the three tasks before committing them.
+
+```bash
+FAKE=planner FAKE_COST=0 AGENT_CMD='bash ../fake_agent.sh' ./loop.sh plan
+cat IMPLEMENTATION_PLAN.md
+git add IMPLEMENTATION_PLAN.md
+git commit -qm "Approve the plan"
+```
+
+**Build and review.** The first pass implements single units. The second adds
+combined units and rejects invalid inputs. The scripted reviewer reports no findings.
+
+```bash
+FAKE=builder FAKE_COST=0 AGENT_CMD='bash ../fake_agent.sh' \
+  REVIEW_AGENT_CMD='FAKE=quiet bash ../fake_agent.sh' ./loop.sh build 3
+git log -3 --oneline
+```
+
+Look for `verify=FAIL` on pass 1, `verify=pass` on pass 2, then
+`review 1/2` and `loop: PASSED`. The Git log shows both build commits.
+Read `.loop/last_verify.txt` for the final test result and `.loop/logs/`
+for the individual passes.
+
+When you're ready to try this in your own project, use the quick start below
+to put your real test command in `verify.sh` and document it in `AGENTS.md`.
 
 ## Quick start: add a harness to a repository you already have
 
