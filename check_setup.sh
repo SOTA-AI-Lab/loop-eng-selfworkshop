@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# check_setup.sh: is this machine ready for the workshop? It only looks; it changes nothing.
+#   bash check_setup.sh
+# Works on macOS and Linux (including WSL). Exit code 0 means ready.
+set -u
+passed=0; missing=0
+
+ok()   { printf '  ok       %s\n' "$1"; passed=$((passed + 1)); }
+note() { printf '  note     %s\n' "$1"; }
+miss() { printf '  MISSING  %s\n           fix: %s\n' "$1" "$2"; missing=$((missing + 1)); }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+case "$(uname -s)" in
+  Darwin) platform=macOS ;;
+  Linux)  platform=Linux ;;
+  *)      platform="$(uname -s)" ;;
+esac
+# How to install a package on this machine, for the "fix" hints.
+if [ "$platform" = macOS ]; then
+  install="brew install"; pyvenv_pkg="python"; profile="~/.zshrc"
+elif have apt-get; then
+  install="sudo apt install -y"; pyvenv_pkg="python3 python3-venv python3-pip"; profile="~/.bashrc"
+elif have dnf; then
+  install="sudo dnf install -y"; pyvenv_pkg="python3 python3-pip"; profile="~/.bashrc"
+else
+  install="install with your package manager:"; pyvenv_pkg="python3"; profile="~/.bashrc"
+fi
+wsl=""
+if [ "$platform" = Linux ] && grep -qi microsoft /proc/version 2>/dev/null; then wsl=", inside WSL"; fi
+echo "Platform: $platform ($(uname -m)$wsl), bash ${BASH_VERSION:-unknown}"
+
+echo
+echo "Required"
+if have git; then
+  ok "git: $(git --version | head -n 1)"
+  if [ -n "$(git config --global user.email 2>/dev/null)" ] && [ -n "$(git config --global user.name 2>/dev/null)" ]; then
+    ok "git identity: $(git config --global user.name) <$(git config --global user.email)>"
+  else
+    miss "git identity (the loop makes commits)" "git config --global user.name \"Your Name\" && git config --global user.email you@example.com"
+  fi
+else
+  if [ "$platform" = macOS ]; then miss "git" "xcode-select --install"; else miss "git" "$install git"; fi
+fi
+
+if have python3; then
+  pyver="$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || echo unknown)"
+  if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+    ok "python3: $pyver"
+  else
+    miss "python3 3.10 or later (found $pyver)" "$install $pyvenv_pkg"
+  fi
+  if python3 -c 'import pytest' 2>/dev/null; then
+    ok "pytest: $(python3 -c 'import pytest; print(pytest.__version__)')"
+  else
+    miss "pytest for this python3" "python3 -m venv ~/.venvs/loop && source ~/.venvs/loop/bin/activate && python3 -m pip install pytest"
+  fi
+else
+  miss "python3" "$install $pyvenv_pkg"
+fi
+
+echo
+echo "Assistants (you need at least one)"
+found=0
+for pair in "claude:Claude Code" "codex:Codex" "agent:Cursor CLI"; do
+  cmd="${pair%%:*}"; name="${pair#*:}"
+  if have "$cmd"; then
+    ok "$name: $cmd is on your PATH"
+    found=$((found + 1))
+  elif [ -x "$HOME/.local/bin/$cmd" ]; then
+    note "$name is installed in ~/.local/bin, which is not on your PATH. Add this line to $profile and open a new terminal:"
+    note "    export PATH=\"\$HOME/.local/bin:\$PATH\""
+  else
+    note "$name: not installed"
+  fi
+done
+if [ "$found" -eq 0 ]; then
+  miss "an assistant CLI" "install one: Claude Code, Codex or the Cursor CLI (commands are in the workbook's setup section)"
+else
+  note "Sign-in is not checked here. The headless pass in Lesson 4 proves it."
+fi
+
+echo
+echo "Recommended"
+if have timeout || have gtimeout; then
+  ok "timeout: the loop can cut off a hung pass"
+elif [ "$platform" = macOS ]; then
+  note "no timeout command: passes will not be time-limited. Fix: brew install coreutils"
+else
+  note "no timeout command: passes will not be time-limited. Fix: $install coreutils"
+fi
+if have jq; then ok "jq"; else note "jq not found: fine, the loop reads costs with python3 instead"; fi
+if [ -n "${VIRTUAL_ENV:-}" ]; then
+  ok "Python virtual environment active: $VIRTUAL_ENV"
+else
+  note "no Python virtual environment is active. If pytest lives in one, run its activate line in every new terminal."
+fi
+if [ -f "$HOME/.claude/skills/agent-loop/SKILL.md" ] || [ -f "$HOME/.agents/skills/agent-loop/SKILL.md" ]; then
+  ok "workshop skills installed"
+else
+  note "workshop skills not installed yet: that is Lesson 0"
+fi
+
+echo
+if [ "$missing" -eq 0 ]; then
+  echo "Ready: $passed checks passed. Next: bash coding_loop_kit/tests/test_loop.sh"
+  exit 0
+fi
+echo "Not ready: fix the $missing MISSING item(s) above, then run this again."
+exit 1

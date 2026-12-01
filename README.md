@@ -1,0 +1,138 @@
+# Loop engineering: a self-study workshop for AI coding assistants
+
+[![tests](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests.yml/badge.svg)](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests.yml)
+
+Build the harness around your coding assistant one piece at a time: an
+instruction file, one check command, acceptance tests the assistant cannot
+edit, a loop that stops on a condition, and a reviewer that did not write the
+code. It works with Claude Code, Codex and Cursor, and with any assistant that
+has a command-line mode.
+
+You start with a prompt you run by hand, The Agent Loop, and end with a coding
+loop that runs unattended in your own repository.
+
+## Start here
+
+| You want to | Go to |
+| --- | --- |
+| Improve a repository today | [Quick start](#quick-start-add-a-harness-to-a-repository-you-already-have), below |
+| Learn it properly | [The workbook](docs/workbook.md): Lessons 0 to 13, each ending with a checkpoint you can verify |
+| Teach it | [Teaching notes](docs/workbook.md#teaching-notes) in the workbook |
+| Check your answers | [The answer key](docs/answer-key.md), and worked code in `answers/` |
+
+## Quick start: add a harness to a repository you already have
+
+You need git, bash, Python 3.10 or later and one assistant CLI, on macOS or
+Linux. The workbook's [setup section](docs/workbook.md#set-up-your-machine-macos-and-linux)
+installs all of them.
+
+```bash
+git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
+cd loop_workshop
+bash check_setup.sh                          # is this machine ready? prints the fix for anything missing
+bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 25 passed, 0 failed
+
+cd /path/to/your/repository
+bash /path/to/loop_workshop/coding_loop_kit/harness_check.sh   # read-only: which rung are you on?
+bash /path/to/loop_workshop/coding_loop_kit/add-to-repo.sh     # copies the loop files; never overwrites, never commits
+```
+
+Then fill in `verify.sh` and `AGENTS.md` with your project's real commands
+(`add-to-repo.sh` prints a prompt you can paste to any assistant to do it),
+review the files and commit them. Run `harness_check.sh` again and take the
+next rung from the lesson it names. [coding_loop_kit/README.md](coding_loop_kit/README.md)
+has the commands for running the loop.
+
+The quick start gives you the files. The lessons give you the judgment: what a
+spec must say, how to attack your own tests, and when a loop should stop. Do
+those before you leave a loop running unattended.
+
+## The harness ladder
+
+Each rung is useful without the next. You can stop at any rung.
+
+| Rung | Your repository has | What it gives you | Lesson |
+| --- | --- | --- | --- |
+| 1 | An instruction file: `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/*.mdc` | Every session starts with your commands and rules | 6 |
+| 2 | One check command: an executable `verify.sh` that runs your real tests | One definition of "acceptable", for people and assistants | 8 |
+| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | The assistant cannot pass by editing the tests | 3 and 9 |
+| 4 | A loop with exits: `loop.sh` with its plan and build prompts | Unattended passes that stop on a condition | 4, 10 and 11 |
+| 5 | A fresh-context review: `PROMPT_review.md` | A reviewer that did not write the code | 10 and 11 |
+| 6 | No file: a sandbox, a budget and a rule for who reviews | Runs you can leave alone | 12 |
+
+## What is in the repository
+
+| Path | What it is | Needs a model? |
+| --- | --- | --- |
+| `docs/workbook.md` | The course: setup, the harness ladder, Lessons 0 to 13, teaching notes, sources | no |
+| `docs/answer-key.md` | An answer for every exercise | no |
+| `check_setup.sh` | Checks a Mac or Linux machine and prints the fix for anything missing | no |
+| `SPEC.md`, `checker.py`, `candidates.py`, `attacks.py` | Part 1, Lessons 2 and 3: a spec, a checker and the attacks on it | no |
+| `harness.py`, `scripted_agents.py`, `run_demo.py`, `test_loop.py` | Lessons 4 and 5: a loop with three exits, tested with scripted agents | no |
+| `memory.py`, `llm_agent.py` | Lesson 6: notes between runs, and the loop with a real model | `llm_agent.py` only |
+| `deep_agents_loop.py` | Lesson 7: the same loop in a framework | yes |
+| `answers/` | Worked code for the Part 1 exercises, with tests | no |
+| `coding_loop_kit/` | Part 2: The Agent Loop prompt, four skills, `loop.sh`, `verify.sh`, the prompts, an example project and tests. See [its README](coding_loop_kit/README.md) | to run the loop |
+
+## What has been tested, and what has not
+
+Tested, on Linux and without a model: 51 automated tests.
+
+```bash
+python3 -m pytest -q                         # 7 passed: the Part 1 loop
+python3 -m pytest -q answers/                # 8 passed: the answer key's code
+bash coding_loop_kit/tests/test_loop.sh      # 25 passed: loop.sh, verify.sh, the installer, the example
+bash coding_loop_kit/tests/test_tools.sh     # 11 passed: harness_check.sh, add-to-repo.sh
+```
+
+Not tested when this was published:
+
+- Real runs of `claude`, `codex` and `agent`. The tests use a scripted
+  assistant and stub binaries. Flags come from each tool's documentation as of
+  November 2026, so check them against `--help`.
+- The four skills, which need a real assistant.
+- Anything on a real Mac. The scripts avoid GNU-only commands and are written
+  for bash 3.2, and the GitHub Actions workflow in this repository runs the
+  tests on macOS. That workflow's first run is also its first test.
+- The two Part 1 scripts that call a model, `llm_agent.py` and
+  `deep_agents_loop.py`.
+
+If you run any of these, please open a run report: see
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Before you run a loop
+
+- The loop lets an assistant edit files and run commands in your repository
+  without asking. Run it on a work branch (it refuses `main` and `master`),
+  start with a few passes, and use a container or VM for anything you care
+  about. The Cursor preset uses `--force`, which runs every action unasked.
+- The loop never pushes. Passes never commit: the loop commits each pass to
+  the work branch, so you can read and revert them.
+- A loop spends money or quota. `MAX_USD` works only with Claude Code, which
+  reports cost. For other assistants the budget is the number of passes.
+- Part 1's checker runs candidate code in a child process with a timeout. That
+  contains crashes and hangs. It is not a security sandbox.
+
+## Credits
+
+- The Ralph loop is Geoffrey Huntley's technique. The file layout in Part 2
+  follows Clayton Farr's [Ralph Playbook](https://claytonfarr.github.io/ralph-playbook).
+- The topic list follows the public outline of AI Makerspace's workshop
+  [Loop Engineering for FDEs](https://maven.com/aimakerspace/loop-engineering-for-fdes).
+  No course material was used: every explanation, exercise and line of code
+  here was written fresh.
+- The workbook's [Sources](docs/workbook.md#sources) section lists the
+  documentation each lesson relies on.
+
+This is an independent project. It is not affiliated with Anthropic, OpenAI,
+Cursor or AI Makerspace.
+
+## Contributing
+
+Run reports, fixes to flags and install steps, presets for other assistants
+and `verify.sh` examples for other languages are all welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[Apache License 2.0](LICENSE).

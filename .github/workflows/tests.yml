@@ -1,0 +1,41 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.10" }
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install pytest
+        run: python3 -m pip install pytest
+      - name: Versions
+        run: |
+          bash --version | head -n 1
+          git --version
+          python3 --version
+      - name: Part 1 tests
+        run: python3 -m pytest -q
+      - name: Answer key tests
+        run: python3 -m pytest -q answers/
+      - name: Loop tests (scripted assistant, no model, no cost)
+        run: bash coding_loop_kit/tests/test_loop.sh
+      - name: Tool tests (harness_check.sh, add-to-repo.sh)
+        run: bash coding_loop_kit/tests/test_tools.sh

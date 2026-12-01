@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Written by the Part 1 scripts
+/notes.md
+
+# The loop's working folder (logs, last check, commit message)
+.loop/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

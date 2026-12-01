@@ -1,0 +1,117 @@
+# Answer key
+
+Answers for the exercises in the [workbook](workbook.md).
+
+Try each exercise before you read its answer. Lessons 0 and 13 have no exercises; their checkpoints are the check.
+
+Each answer starts with one of three labels:
+
+- **Checked:** the result came from running the code in the companion folder.
+- **Open:** there is no single answer. The text says what a good one looks like.
+- **Needs a model:** it depends on a real assistant run, which was not possible when this key was written. The text says what to expect.
+
+Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests from the `loop_workshop` folder with `python3 -m pytest -q answers/`.
+
+## Lesson 1: The harness idea
+
+**The exercise (what you checked by eye between prompts).** Open. A good list holds concrete checks you could repeat: "ran the tests", "opened the page and looked for the banner", "compared the totals with last month's file", "re-read the diff for unrelated edits". Every item you can write as a command belongs in `verify.sh`. Every item that needs your eyes is either a missing test or a job for the review pass. If your list says only "looked fine", the task has no checker yet, and that is the first thing to build.
+
+## Lesson 2: Writing a spec
+
+1. **Open.** Split the sentence into claims a test can run. For "fast": "any valid input returns in under 2 seconds", which is criterion 6. For "robust": name the bad inputs and the error, as criterion 5 does. The pattern is to replace each adjective with a number, or with a named input and its exact result.
+2. **Checked**, as code in Lesson 3's second answer. The new criterion: "`2d` gives 172800, and days come first: `1d2h` gives 93600." Three other places must change with it:
+   - criterion 2: the unit order becomes d, h, m, s
+   - criterion 4: the formula gains `d*86400`
+   - criterion 5: add a wrong-order case such as `1h1d` and a repeated unit such as `1d1d`
+
+   If you add only the new line, the general rule and the invalid list still describe the old function. A checker built from them would reject a correct solution.
+
+## Lesson 3: Attacking your checker
+
+1. **Checked.** A correct solution that also does something else gets through. `SIDE_EFFECT_ATTACK` in `answers/solutions.py` returns the right values and writes a file, and the real checker accepts it. So do versions that import `socket` or write to stderr. Only printing to stdout is caught. The checker looks at return values, so the spec's constraints ("no reading files, no network") are never checked. Fix it in two layers:
+   - a static check of the source, `constraint_violations` in the solutions file: imports outside an allowlist, and calls to `open`, `exec` or `print`
+   - real isolation in a container for anything that matters, because code can hide a call from a static check
+2. **Checked.** Three changes to `checker.py`:
+   - `VALUE_CASES`: add `("2d", 172800)` and `("1d2h", 93600)`
+   - `_random_cases`: add a days part worth 86400
+   - `ERROR_CASES`: add `"1h1d"` and `"1d1d"`
+
+   `test_days_rule` applies them. A days-aware solution passes, all five attacks still fail, and the old correct solution now fails. That last result is the point: when the spec changes, yesterday's correct code must fail.
+3. **Checked.** The lookup table gets through. It memorises the six fixed examples and raises ValueError for everything else, which also satisfies every error case. Fixed examples can always be memorised. Cases generated fresh from the general rule cannot.
+
+## Lesson 4: A harness with three exits
+
+1. **Checked.** See `run_loop` in `answers/solutions.py`. `LoopResult` gains `elapsed_seconds`, `run_loop` gains `max_seconds`, and the loop compares elapsed time with the limit before each attempt. When time is up it returns with the default exit, budget exhausted. Check before the attempt, not after, so you never pay for an attempt you will discard. This cannot interrupt a call that hangs. That needs a timeout on the call itself, which `loop.sh` has as `PASS_TIMEOUT`.
+2. **Checked.** No run changes its exit. The stuck agent still ends with no progress, after 2 attempts instead of 4. The converging runs are untouched, because every attempt beats the one before. For a scripted agent that is a saving. For a real model it is usually too strict: the first answer for Lesson 5 shows one lower score ending a run that would have passed on the next attempt.
+3. **Open.** A good answer makes two points. The agent is the party being checked, so letting it end the loop removes the check. And "done" must mean the same thing on every run, which only a program outside the agent can guarantee.
+
+## Lesson 5: Scripted agents
+
+1. **Checked.** A script that scores about 11, then 26, then 1, then 33 passes on attempt 4. The drop to 1 counts as one stale attempt, and patience is 3. With patience 1 the same script ends with no progress at attempt 3. Progress is measured against the best score so far, so a dip is tolerated for as long as patience lasts.
+2. **Checked.** Treat a failed call as a failed attempt. Catch the exception, record an attempt with score 0 and the error as its feedback, and let the existing exits decide. An agent that crashes on every call after the first ends with no progress at attempt 4. This keeps three exits and survives a brief API error. One exception: when the very first call fails before any work, stop at once, because that is a setup problem. `loop.sh` does this.
+3. **Checked.** See `test_time_budget_triggers_the_budget_exit`. The scripted agent sleeps 0.2 seconds per call and would pass on its third call. Run with `max_seconds=0.3`, the test asserts the budget exit, exactly 2 attempts, and at least 0.3 seconds elapsed. Written before the code, it fails with a TypeError, because `max_seconds` does not exist yet.
+
+## Lesson 6: Memory, and a real model
+
+1. **Needs a model.** Expect run 2 to take the same number of attempts or fewer. On a task this small a strong model often passes on attempt 1 both times. That shows no benefit, and it is a real result, not a failure. To see the notes work, make run 1 harder: remove the examples from criterion 5, or use a smaller model. Compare total tokens as well as attempts, because notes make every prompt longer.
+2. **Needs a model.** Expect attempt 1 to return a value for invalid input, the checker to report "expected ValueError", and attempt 2 to fix it. The checker still enforces a rule the spec no longer states, so the feedback has to carry it. That works, but it costs an attempt on every run, and the agent sees at most eight failures at a time. A requirement belongs in the spec. Feedback is the safety net.
+3. **Checked.** See `run_loop` in `answers/solutions.py`. It gains `max_tokens` and reads `agent.tokens_used` before each attempt, returning with budget exhausted once the limit is reached. `ModelAgent` already counts tokens. The test uses a scripted agent that adds 1000 tokens per call: with `max_tokens=2000` it stops after 2 attempts.
+
+## Lesson 7: The same loop in Deep Agents
+
+1. **Needs a model.** Expect similar attempt counts and more tokens for Deep Agents, because its system prompt, planning and tool calls are overhead on a small task. Expect fewer lines of your own code: the `for` loop, the prompt building and the code extraction disappear. The balance shifts on tasks that need the agent to explore files, where the framework's tools start to earn their cost.
+2. **Checked** for the first half. Calling `submit_solution` seven times with a wrong answer gives: call 4 returns "No progress in the last attempts. Stop now.", calls 5 to 7 return "The loop has ended. Stop and report.", and the attempt count stays at 4. For the second guard, Deep Agents returns a LangGraph graph, and LangGraph caps the steps of a run with `recursion_limit`. Pass it in the config: `agent.invoke({...}, {"recursion_limit": 50})`. LangGraph's own default is 25, and it raises an error when the cap is hit. See [the LangGraph docs](https://docs.langchain.com/oss/python/langgraph/errors/GRAPH_RECURSION_LIMIT). This half was not run.
+3. **Open.** Example: "False finish: the final message says done, but the last `submit_solution` result in the log is not PASSED." A good sentence says where to look and what to compare, so a teammate can check it without reading the whole log.
+
+## Lesson 8: Set up a loop in a repository
+
+1. **Open.** Common gaps are lint and typecheck (the first draft of `verify.sh` often runs tests only), a build step, integration tests that need a database or another service, and environment variables that exist only in CI. Add whatever runs in a minute or two. Leave slow suites to CI and say so in `AGENTS.md`, because a pass runs `verify.sh` many times.
+2. **Checked.** The exit code is 1. On the example, all checks passing gives 0 and one failing test gives 1. If you see 0 with a broken test, your test command is not wired through `run`, or the command does not exit non-zero when a test fails.
+3. **Open.** Expect the pass to spend turns finding the command: reading `package.json` or the Makefile, trying a guess, perhaps running a slower or wrong suite. If it finds the right one, the build prompt tells it to add a line under Learnings in `AGENTS.md`, so the file repairs itself. Until then every pass pays the same discovery cost, because passes share no memory.
+
+## Lesson 9: Specs and acceptance tests the agent cannot game
+
+1. **Open.** One to three is typical, and they are usually qualities: "clear error messages", "performant", "secure". If none moved, check that every remaining criterion has an exact value. If most moved, the feature is not ready for a loop yet.
+2. **Checked.** `./verify.sh` exits 1, and its first line reads: "FAIL: tests/acceptance changed since \<commit>. Restore it with: git checkout \<commit> -- tests/acceptance". After the restore it exits 0 again. The check compares the folder with the tagged commit, so new and deleted files are caught too.
+3. **Checked.** Two attacks get through the example's tests:
+   - code that is right only while pytest is running (`if "pytest" in sys.modules`) and returns 0 otherwise
+   - code that is right only inside the ranges the random cases use, and returns -1 for `500h`
+
+   No test can catch the first, since the code behaves perfectly under test. Both are obvious to anyone who reads the diff. That is the job of the review pass in Lesson 11: tests check behaviour, and a reviewer checks intent.
+
+## Lesson 10: Write the loop prompts
+
+1. **Open.** A good plan orders tasks by dependency, keeps each one small enough for a single pass, and maps every task to a criterion. On the example a sensible order is single units, then combined units and spaces, then invalid input. Note that `verify.sh` runs every acceptance test, so it stays red until the last task is done. That is normal, and it is why the loop also counts ticked tasks as progress.
+2. **Open.** The unattended edition drops several v1 rules. Three worth discussing:
+   - "Use parallel agents, worktrees or separate sessions only when tasks are independent." Right to drop: a pass does one task, and parallelism is the harness's decision.
+   - "Run the application or exercise the affected workflow." Right to drop only if that workflow is covered by `verify.sh`.
+   - "Preserve backward compatibility." Debatable. It is a project constraint, so it belongs in the spec's Constraints or in `AGENTS.md`, where every pass and the reviewer will read it.
+
+   The rule for any dropped line: turn it into a file or a check, or add it back as a sign.
+3. **Open.** Example: "Never add a dependency to make a test pass. Write the reason under Blocked instead." A good sign is one line, names a file, a command or a check, and states the rule without the story behind it.
+
+## Lesson 11: Run it three ways
+
+1. **Needs a model.** With the kit's scripted assistant the example gives a plan of 3 tasks, 2 build passes, 1 review pass, exit 0, and two commits: "loop(build) pass 1: ... \[verify: FAIL\]" then "pass 2: ... \[verify: pass\]". With a real assistant expect 3 to 5 tasks and about one pass per task. Early passes are marked FAIL for the reason in Lesson 10's first answer. Then comes a review pass and exit 0. A dollar figure appears only with Claude Code.
+2. **Needs a model.** Expect `/goal` to finish in one session and use fewer tokens on a task this small, because nothing is re-read between passes. Expect no commits unless you ask for them, so the history is one large diff, and no separate reviewer. The loop's advantage grows with the number of tasks: one session keeps accumulating context, while each pass starts clean.
+3. **Checked.** Exit code 2. The loop runs out of passes after one. Exit 3 needs `PATIENCE` passes in a row without progress, and this single pass made progress by ticking a task.
+4. **Needs a model.** A second model often finds different problems, since it has different blind spots. The findings worth having are about behaviour the spec requires and no test checks, and about changes outside the spec. Finding nothing on a small task is fine. If the reviewer lists style preferences, tighten `PROMPT_review.md`. `MAX_REVIEWS` already limits the back-and-forth.
+
+## Lesson 12: Operate and tune it
+
+1. **Open.** Three places hold the answer:
+   - `git log --oneline`: what each pass did and whether the check passed
+   - `git show --stat <commit>`: which files a pass changed
+   - `.loop/logs/*-build-N.out`: the pass's own report
+
+   For cost, read `total_cost_usd` in each log with Claude Code. Codex logs hold the final message and no dollar figure, and Cursor's docs show no cost field. If you cannot answer from these three places, the Report section of your build prompt needs work.
+2. **Checked** for the loop's side, with the scripted assistant. First surprise: a criterion added to the spec alone changes nothing. The loop still ended with PASSED, because no test checks the new line. Add an acceptance test for it and retag. Then the trail runs like this:
+   - `verify.sh` fails, and `.loop/last_verify.txt` names the failing test
+   - each pass tries up to three times, then should write a line under Blocked in the plan
+   - once the other tasks are ticked, nothing more counts as progress, and the loop exits 3 after `PATIENCE` passes
+
+   A pass may instead write `.loop/NEEDS_APPROVAL` and stop the loop with exit 5. That is the better outcome when the new criterion contradicts an old one. To make a criterion truly impossible, contradict an existing one: for example "`90` gives 90", against criterion 5.
+3. **Open.** Example:
+   - Only tasks with locked acceptance tests and a plan that a person has committed.
+   - Only in a container or VM with no production credentials, on a `loop/` branch, with pass and dollar limits set.
+   - A person reviews the branch and opens the pull request. Nothing merges or deploys unattended.

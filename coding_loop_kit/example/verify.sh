@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# verify.sh: the loop's own check. Exit 0 only when the work is acceptable.
+# The agent may run it. The agent must never edit it.
+set -uo pipefail
+fail=0
+run() { echo "\$ $*"; "$@" || fail=1; }
+
+# 1. Acceptance tests must be exactly as a human approved them.
+#    After writing them, commit and run:  git tag -f acceptance
+ACCEPTANCE_DIR="tests/acceptance"
+ref="$(git rev-parse -q --verify refs/tags/acceptance || true)"
+ref="${ref:-${LOOP_BASE:-}}"
+if [ -n "$ref" ] && [ -d "$ACCEPTANCE_DIR" ]; then
+  if ! git diff --quiet "$ref" -- "$ACCEPTANCE_DIR" || [ -n "$(git status --porcelain -- "$ACCEPTANCE_DIR")" ]; then
+    echo "FAIL: $ACCEPTANCE_DIR changed since $ref. Restore it with: git checkout $ref -- $ACCEPTANCE_DIR"
+    fail=1
+  fi
+fi
+
+# 2. Project checks: fastest first. Use the same commands as AGENTS.md.
+run python3 -m pytest -q
+# run npm test
+# run npm run lint
+# run npx tsc --noEmit
+
+exit $fail
