@@ -10,10 +10,11 @@ This is an original, open-source course on loop engineering for AI coding assist
 
 The topic list follows the public outline of what is the latest for Forward Deployed Engineering in the AI industry. Every explanation, exercise and line of code here is written fresh.
 
-**Three ways to use it.**
+**Choose a path.**
 
 | You want to | Do this | You end with |
 | --- | --- | --- |
+| See the complete loop without an account | Follow the [no-account walkthrough](../README.md#no-account-walkthrough) | A disposable run with a failing check, two build commits and a scripted review |
 | Improve a repository today | [Set up your machine](#set-up-your-machine-macos-and-linux), then follow [The harness ladder](#the-harness-ladder-where-your-repository-stands) | The loop files in your repository and the next rung to add |
 | Learn it properly | Work through Lessons 0 to 13 in order, doing each "Build your setup" step | Your own loop, built one piece per lesson, and the reason for each piece |
 | Teach it | Do the course once, then read [Teaching notes](#teaching-notes) | A session plan and the mistakes to watch for |
@@ -35,7 +36,7 @@ This workbook calls that folder `loop_workshop`. Part 1 is the Python files at i
 | 1 | 2 | Writing a spec | `specs/<topic>.md` for a real task | 30 min |
 | 1 | 3 | Attacking your checker | First acceptance tests, attacked by hand | 45 min |
 | 1 | 4 | A harness with three exits | `loop.conf` with your budget; one headless pass with your assistant | 40 min |
-| 1 | 5 | Scripted agents | The kit's 32 tests passing on your machine | 30 min |
+| 1 | 5 | Scripted agents | The kit tests passing on your machine | 30 min |
 | 1 | 6 | Memory between runs | `AGENTS.md` with your real commands | 40 min |
 | 1 | 7 | The same loop in a framework (optional) | A map of your assistant's built-in loop features | 40 min |
 | 2 | 8 | Set up a loop in a repository | `loop.sh`, `verify.sh` and the prompts, filled in by the `loop-setup` skill | 30 min |
@@ -45,9 +46,9 @@ This workbook calls that folder `loop_workshop`. Part 1 is the Python files at i
 | 2 | 12 | Operate and tune it | Your sandbox choice and your rule for unattended runs | 30 min |
 | 2 | 13 | Capstone | A finished task, compared with your Lesson 0 journal | 60 min or more |
 
-**Before you start.** Pick one repository of your own whose tests run with one command, and one small real task in it. You use both in every lesson. You also need:
+**Before you start the full course.** Pick a repository of your own whose tests run with one command, and a small real task it does not implement yet. Keep a clean pre-feature commit so you can build the same task twice. The full course also needs:
 
-- git, with an identity set (`git config --global user.name` and `user.email`)
+- git, with a local or global identity for your project
 - Python 3.10+ and pytest; commands are written with `python3`
 - bash (on Windows, use WSL)
 - one assistant CLI, installed and logged in
@@ -67,7 +68,7 @@ The section [Set up your machine: macOS and Linux](#set-up-your-machine-macos-an
 
 To keep one instruction file for all three, write `AGENTS.md` and add a `CLAUDE.md` whose only line is `@AGENTS.md`. Lessons 6 and 8 set this up.
 
-Work in order and do each lesson's "Build your setup" step before moving on. **What is tested:** the loop logic and the repository scripts, with a scripted assistant. **What is not:** real runs of `claude`, `codex` and `agent`, and Part 1's model scripts. Those were written from current documentation, so check flags against each tool's `--help`.
+For the full course, work in order and do each lesson's "Build your setup" step before moving on. See the [README verification record](../README.md#what-has-been-tested-and-what-has-not) for the runs completed with scripted assistants and live tools.
 
 Answers to every exercise are in the [answer key](answer-key.md). Try each exercise before you look.
 
@@ -80,7 +81,7 @@ Setup takes about 20 minutes and ends with one command that checks everything. O
 ```
 xcode-select --install     # Apple's command line tools, which include git
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"     # Homebrew, if you do not have it
-brew install git python jq coreutils
+brew install git python jq
 ```
 
 On Debian or Ubuntu:
@@ -96,7 +97,7 @@ On Fedora or RHEL:
 sudo dnf install -y git python3 python3-pip jq curl
 ```
 
-On macOS, `coreutils` provides `gtimeout`, which the loop uses to cut off a hung pass. Linux has `timeout` already. `jq` is optional.
+`jq` is optional. The loop uses Python for time limits on both systems.
 
 **2. Python environment.** Recent Homebrew and Linux Pythons refuse `pip install` outside a virtual environment, so make one for the workshop:
 
@@ -108,11 +109,11 @@ python3 -m pip install pytest
 
 Run the `source` line in every new terminal before you work on the lessons. Start your assistant and `loop.sh` from that terminal, so that passes find pytest too.
 
-**3. Git identity.** The loop makes commits, so git needs to know who you are:
+**3. Git identity.** The loop makes commits. Run `git config user.name` and `git config user.email` from the project you will use. If either is empty, set it there:
 
 ```
-git config --global user.name "Your Name"
-git config --global user.email you@example.com
+git config --local user.name "Your Name"
+git config --local user.email you@example.com
 ```
 
 **4. Your assistant.** Install at least one. The commands are the same on macOS and Linux:
@@ -136,15 +137,19 @@ On macOS, Claude Code and Codex also install with Homebrew: `brew install --cask
 
 If a command is not found after installing, open a new terminal. If it is still missing, the installer's folder is not on your PATH. Claude Code and the Cursor CLI install to `~/.local/bin`. Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` on macOS or `~/.bashrc` on Linux.
 
-**5. Check.** From the `loop_workshop` folder:
+**5. Check.** With the workshop virtual environment active, choose the command for your path:
 
 ```
-bash check_setup.sh
+# Full course, from the project you will work in
+bash /path/to/loop_workshop/check_setup.sh
+
+# No-account walkthrough, from the workshop checkout
+bash check_setup.sh --scripted
 ```
 
-The script looks at each item above, changes nothing, and prints the exact fix for anything missing.
+The full-course check uses Git's effective identity for your project. The scripted check requires Git, Python and pytest. The [no-account walkthrough](../README.md#no-account-walkthrough) sets its own local identity in a disposable project.
 
-**Checkpoint.** The last line of `check_setup.sh` starts with "Ready". Then `bash coding_loop_kit/tests/test_loop.sh` ends with `32 passed, 0 failed`.
+**Checkpoint.** The setup check for your path reports readiness. For the full course, run `bash coding_loop_kit/tests/test_loop.sh` from the workshop root. For the scripted path, finish the walkthrough and find `loop: PASSED` and the two build commits.
 
 **What differs between the two systems.**
 
@@ -152,7 +157,6 @@ The script looks at each item above, changes nothing, and prints the exact fix f
 | --- | --- | --- |
 | Package manager | Homebrew | apt or dnf |
 | Shell profile for PATH changes | `~/.zshrc` | `~/.bashrc` |
-| Time limit for a hung pass | `gtimeout`, from `brew install coreutils` | `timeout`, built in |
 | bash | Version 3.2 is included; the scripts avoid newer features | Version 4 or 5 |
 | Tested when this was written | Partly. The offline suites run on macOS in the repository's CI. The install steps and the setup check were not run on a Mac | Yes |
 
@@ -217,7 +221,7 @@ If your assistant has skills, the `loop-setup` skill copies the files and fills 
 
 **Another assistant.** The loop needs one thing from an assistant: a command that reads a prompt on standard input, works in the current folder without asking questions, and exits. Set that command as `AGENT_CMD` ([Lesson 11](#lesson-11-run-it-three-ways)). Skills are optional: `add-to-repo.sh` stands in for `loop-setup`, and the other skills are Markdown instructions you can paste as a prompt.
 
-Both scripts have their own tests: `bash coding_loop_kit/tests/test_tools.sh` ends with `11 passed, 0 failed`.
+Check both scripts from the workshop root with `bash coding_loop_kit/tests/test_tools.sh`.
 
 ## Lesson 0: Your baseline, The Agent Loop prompt
 
@@ -248,10 +252,11 @@ The result is the same six steps in two new forms. The `agent-loop` skill is The
 bash coding_loop_kit/install-skills.sh user claude     # or: codex, cursor, or all three
 ```
 
-2. In your repository, run the baseline once on your small task: paste `agent-loop-v1.md` with the task filled in, or use your own prompt.
-3. Keep a journal of that run in `docs/loop-journal.md`: each time you prompted again, each thing you checked by eye, and the minutes it took.
+2. In your project, start from a clean checkout with the task still missing. Write down the task brief and the starting SHA from `git rev-parse HEAD`. Create a branch, for example `git switch -c workshop/baseline`. Paste `coding_loop_kit/baseline/agent-loop-v1.md` from the workshop checkout with the task filled in, or use your own prompt. Review and save the supervised result on that branch.
+3. Record the baseline branch, starting and ending SHAs, human re-prompts, manual checks, and hands-on minutes in the [capstone run worksheet](capstone-run.md). Keep the worksheet outside the project working tree.
+4. From the starting SHA, create your loop branch with `git switch -c workshop/loop <starting-sha>`, substituting the SHA you wrote down. Use this branch in Lessons 2 through 13. The baseline implementation stays on its branch and the feature is still missing on the loop branch.
 
-**Checkpoint.** The file `~/.claude/skills/agent-loop/SKILL.md` exists (Codex and Cursor: `~/.agents/skills/agent-loop/SKILL.md`). Your journal has three numbers: re-prompts, manual checks, minutes. You compare them with the capstone in Lesson 13.
+**Checkpoint.** The file `~/.claude/skills/agent-loop/SKILL.md` exists (Codex and Cursor: `~/.agents/skills/agent-loop/SKILL.md`). Your worksheet contains the baseline metrics and both branches start from the same project commit.
 
 ## Lesson 1: The harness idea
 
@@ -338,7 +343,7 @@ Three rules for criteria:
 1. Rewrite this weak criterion so a program could check it: "The function should be fast and robust."
 2. Add a criterion to SPEC.md for days ("2d" gives 172800). Note what else in the spec has to change. You will update the checker in Lesson 3.
 
-**Build your setup.** In your repository, write `specs/<topic>.md` for your small task by hand: goal, numbered acceptance criteria, constraints. Start from the plan the Agent Loop wrote in Lesson 0. Its acceptance criteria exist only in that chat, so copy them out and sharpen them.
+**Build your setup.** On the loop branch from Lesson 0, write `specs/<topic>.md` for the same task by hand: goal, numbered acceptance criteria, constraints. Use the baseline plan to sharpen the task brief. Record any criterion that changes the scope so you can account for it when you compare runs.
 
 **Checkpoint.** Every criterion names an exact input and an exact output or error. Nothing in the file needs a person to judge it.
 
@@ -374,7 +379,7 @@ The checker caps feedback at eight failures. That keeps the prompt short and sto
 2. Add the "2d" days rule from Lesson 2 to the checker: fixed cases, random cases and one new error case.
 3. Delete the random cases and rerun `attacks.py`. Which attack now gets through?
 
-**Build your setup.** In your repository, write one acceptance test per criterion in `tests/acceptance/`, using your project's test framework. Then attack the tests by hand. Temporarily make the code return a constant, then a lookup table of your examples, then accept every input. Undo each attack afterwards.
+**Build your setup.** On the loop branch, write acceptance tests in `tests/acceptance/` using your project's test framework. Cover every criterion. Then attack the tests by hand. Temporarily make the code return a constant, then a lookup table of your examples, then accept every input. Undo each attack afterwards.
 
 **Checkpoint.** All three attacks fail the tests. On the current code the tests fail because the feature is missing, not because a test is broken.
 
@@ -463,7 +468,7 @@ The first score varies a little between runs because of the random cases. One sc
 bash coding_loop_kit/tests/test_loop.sh
 ```
 
-**Checkpoint.** The last line reads `32 passed, 0 failed`. A failure means your shell, git or Python differs from what the loop expects. Fix that before you add a model.
+**Checkpoint.** The last line reports zero failures. If a test fails, read its name and output before adding a model.
 
 ## Lesson 6: Memory, and a real model
 
@@ -479,12 +484,12 @@ Two rules make memory safe:
 1. **Notes are read-only to the agent.** The harness owns the file and passes only its text. An agent that can edit its own notes can write "the checker is wrong, skip it".
 2. **Store lessons, not answers.** `_generalise` strips the specific input from each failure. Notes that list exact test inputs and outputs teach the agent to memorise the test.
 
-The notes demo uses a scripted agent that simulates learning, so it shows the mechanism and proves nothing about a model. For that, run the real thing.
+**Run the scripted comparison.** From the workshop root, run `python3 run_demo.py`. Compare the two runs labeled `empty notes` and `notes from run 1`. Explain which information changed and how the second run used it.
 
-**The plain-Python model agent.** `llm_agent.py` is the same harness with one new class, `ModelAgent`. It builds a prompt from the spec, the notes and the last feedback, makes one model call, and pulls the code out of the reply. Nothing else changes: same checker, same three exits.
+**Optional Anthropic API exercise.** `llm_agent.py` adds a model implementation of the same agent interface. It builds a prompt from the spec, notes and feedback, makes a model call and extracts the returned code. Run this exercise if you have an Anthropic API key. You can complete the lesson through the scripted comparison and the project instructions checkpoint with any supported CLI. Activate the workshop virtual environment first.
 
 ```
-pip install anthropic
+python3 -m pip install anthropic
 export ANTHROPIC_API_KEY=...
 python3 llm_agent.py      # run it twice and compare attempts
 ```
@@ -493,8 +498,8 @@ This script was not run when this workbook was built. If the model name in the f
 
 **Exercises.**
 
-1. Run `llm_agent.py` twice. Record attempts and tokens for each run. Did the notes help?
-2. Delete `notes.md`, cut the spec's criterion 5 (invalid input), and run again. Watch how the feedback alone has to carry that requirement.
+1. Compare the two scripted runs. If you chose the Anthropic API exercise, also run `llm_agent.py` twice and record attempts and tokens. Did the notes help in each comparison?
+2. If you chose the API exercise, work in a disposable copy. Remove `notes.md` in that copy, cut the spec's criterion 5 (invalid input), and run again. Watch how the feedback carries the missing requirement.
 3. Add a token budget: stop with the budget exit when `tokens_used` passes a limit.
 
 **Build your setup.** Write `AGENTS.md` at the root of your repository: the exact commands to install, test, lint and typecheck, and where the code, specs and acceptance tests live. Keep it under 40 lines. Codex and Cursor read it as it is. For Claude Code, add a `CLAUDE.md` whose only line is `@AGENTS.md`. This file is your loop's long-term memory. Unlike `notes.md` in this lesson, you own and edit it.
@@ -521,10 +526,10 @@ With a framework, the inner loop moves inside the agent and your harness shrinks
 | What you give up | Nothing | Seeing every step; exact control of each prompt |
 | Who says "done" | The checker | The checker |
 
-The last row is the point of the lesson. The agent's final message may claim success. Ignore it and read the exit recorded by the tool.
+Read the exit recorded by the tool. For the model exercise below, activate the workshop virtual environment and use an Anthropic API key. You can complete the course without this lesson.
 
 ```
-pip install deepagents
+python3 -m pip install deepagents
 export ANTHROPIC_API_KEY=...
 python3 deep_agents_loop.py
 ```
@@ -543,7 +548,7 @@ This script uses only the calls shown in the quickstart (`create_deep_agent` wit
 
 ## Part 2: Coding loops with prompts and skills
 
-Part 2 turns Part 1 into a kit you drop into your own repository. A loop script starts a fresh session of your assistant for each pass. Each pass reads its instructions and memory from files and does one task. Then the loop runs its own check, commits the pass to a work branch, and decides whether to stop.
+Part 2 turns Part 1 into a kit you drop into your own repository. A loop script starts a fresh session of your assistant for each pass. Each pass reads its instructions and memory from files and does one task. The loop commits the changes to the work branch, verifies that exact commit in a clean checkout, and decides whether to stop.
 
 ```mermaid
 flowchart LR
@@ -556,21 +561,21 @@ flowchart LR
     end
     files --> AS["Your assistant:<br/>a fresh session, one task"]
     AS --> D["Pass ends:<br/>changes on disk"]
-    D --> V["loop.sh checks approved tests<br/>and runs verify.sh"]
-    V --> C["loop.sh commits the pass"]
-    C --> Q{"Checks pass and<br/>no open tasks?"}
+    D --> C["loop.sh commits the pass"]
+    C --> V["Verify clean checkout<br/>of that commit"]
+    V --> Q{"Checks pass and<br/>no open tasks?"}
     Q -- no --> N["Next pass, unless the budget<br/>or the patience has run out"]
     Q -- yes --> R{"Review configured?"}
     R -- no --> OK["Exit 0"]
     R -- yes --> RV["Fresh-context review"]
-    RV -- no findings --> OK
+    RV -- clean receipt for same commit --> OK
     RV -- findings --> N
-    RV -- error or timeout --> ERR["Exit 6"]
+    RV -- invalid or missing receipt --> ERR["Exit 6"]
 ```
 
 *One build pass: files in, commit out, the loop checks*
 
-The loop decides when the work is done. It checks the approved tests, runs `verify.sh`, checks for open tasks and requires a successful review with no findings when review is configured.
+The loop decides when the work is done. It checks the approved tests, verifies the committed candidate and checks for open tasks. When review is configured, exit 0 also requires a clean review receipt for that candidate SHA.
 
 The kit is the `coding_loop_kit` folder in the companion code. Every Part 1 idea has a concrete file:
 
@@ -580,10 +585,10 @@ The kit is the `coding_loop_kit` folder in the companion code. Every Part 1 idea
 | Spec with checkable criteria (Lesson 2) | `specs/<topic>.md`, sharpened with the `loop-spec` skill |
 | Checker that resists gaming (Lesson 3) | `tests/acceptance/`, checked against the approval pinned by `loop.sh` and run by `verify.sh` |
 | Harness with three exits (Lesson 4) | `loop.sh`: exit 0 passed, 2 budget, 3 no progress, plus 5 needs approval and 6 reviewer error |
-| Scripted agents (Lesson 5) | `tests/fake_agent.sh` and `tests/test_loop.sh`, 32 tests |
+| Scripted agents (Lesson 5) | `coding_loop_kit/tests/fake_agent.sh` and `coding_loop_kit/tests/test_loop.sh` |
 | Read-only notes (Lesson 6) | `.loop/last_verify.txt`, written by the loop; learnings in `AGENTS.md` |
 
-**What was tested.** `loop.sh`, `verify.sh`, the installer and the example project, with a scripted assistant in 32 tests. Three of them use stand-ins for `claude`, `codex` and `agent` to check that each preset hands over the prompt the way that tool's documentation describes. **Not tested:** the skills and real runs of the three assistants, because the environment that built the kit had no model access. Check flags against each tool's `--help`.
+The automated tests cover `loop.sh`, `verify.sh`, the installer and the examples using a scripted assistant. Stand-ins for `claude`, `codex` and `agent` check how each preset hands over the prompt. The [README](../README.md#what-has-been-tested-and-what-has-not) records live verification separately. The [structured skill example](../coding_loop_kit/skill_example/README.md) shows the same loop editing rules checked by a deterministic evaluator.
 
 ## Lesson 8: Set up a loop in a repository
 
@@ -621,7 +626,8 @@ A skill is a folder with a `SKILL.md` file, in a format all three assistants rea
 | `IMPLEMENTATION_PLAN.md` | Planning pass; you approve it; build passes tick tasks | Every pass, and `loop.sh` | Tasks left, as `- [ ]` lines |
 | `verify.sh` | You | `loop.sh`, after every pass | Runs the project's checks |
 | `loop.sh`, `loop.conf` | Template; your settings | You run it | Runs passes, commits them, decides when to stop |
-| `.loop/last_verify.txt` | `loop.sh` | The next pass | What failed last time |
+| `.loop/last_verify.txt` | `loop.sh` | The next pass | Exact candidate SHA and verification output |
+| `.loop/review-result` | Reviewer | `loop.sh` | A clean or findings receipt for the exact candidate SHA |
 
 `AGENTS.md` holds commands, not progress. The Playbook advises keeping it to about 60 lines and putting status in the plan instead.
 
@@ -824,7 +830,7 @@ Use `loop.sh` for work with several tasks from a plan, `/goal` for one objective
 **loop.sh** is a Ralph loop with Part 1's exits and the Agent Loop's gates added:
 
 ```
-git switch -c loop/<topic>                    # the loop refuses to build on main or master
+git switch -c loop/<topic>                    # skip if you already have the Lesson 0 loop branch
 ./loop.sh plan                                # one planning pass; it does not commit
 git add IMPLEMENTATION_PLAN.md && git commit -m "Approve plan"
 ./loop.sh build 10                            # at most 10 build passes, with review if configured
@@ -834,19 +840,19 @@ touch .loop/STOP                              # from another terminal: stop afte
 
 | Exit code | Meaning | What to do |
 | --- | --- | --- |
-| 0 | Build passed: `verify.sh` passes, the approved tests are intact, no `- [ ]` tasks are left, and any configured review completed with no findings | Review the branch and open a pull request yourself |
-| 2 | Out of build passes, spend reached `MAX_USD`, or the review budget ran out | Read the plan and logs to see which budget ran out |
+| 0 | The committed candidate passed verification, approved tests are intact, no `- [ ]` tasks are left, and any configured review returned a clean receipt for that SHA | Review the branch and open a pull request yourself |
+| 2 | Build passes, review passes, reported spend or time reached its limit | Read the plan and logs to see which budget ran out |
 | 3 | No task ticked and no failing check fixed for `PATIENCE` passes | Read `.loop/last_verify.txt` and the last log (Lesson 12) |
 | 4 | You created `.loop/STOP` | Run `./loop.sh build` again |
 | 5 | A pass wrote a question to `.loop/NEEDS_APPROVAL` | Answer it in the spec or the plan, delete the file, run again |
-| 6 | The configured review could not complete | Read the reviewer logs in `.loop/logs/` |
+| 6 | The configured review failed or lacked a valid receipt for the candidate | Read the reviewer logs in `.loop/logs/` |
 | 1 | Setup error, such as an empty or unapproved plan, wrong branch, missing assistant, or missing or invalid acceptance approval for a build | Read the message |
 
 **What the loop does that a prompt cannot.** Four things happen outside the assistant, so no pass can skip them:
 
-- **Its own check.** After every pass the loop checks the approved acceptance tests, runs `./verify.sh` and saves the output for the next pass.
-- **Its own commits.** Passes never commit or push. The loop commits each pass to the work branch, with the pass's one-line summary and the check result in the message. Nothing leaves your machine.
-- **A fresh-context review.** When the checks pass and no tasks are left, the loop starts a new session with `PROMPT_review.md` and the full diff. The reviewer may only add `- [ ] review:` tasks to the plan. Anything else it edits is set aside in `git stash`. New tasks send the loop back to building. If the findings need another review and `MAX_REVIEWS` (default 2) has been reached, the loop exits with code 2. Review is skipped if `PROMPT_review.md` is absent or `MAX_REVIEWS=0`. Set `REVIEW_AGENT_CMD` to review with a different assistant or model than the one that built.
+- **Its own commits.** The build prompt leaves committing to the loop. The loop commits the pass's changes with a one-line summary before checking them.
+- **Its own check.** The loop checks the approved tests, records the candidate SHA in `.loop/last_verify.txt` and runs verification against that clean checkout. It checks the candidate again before accepting success.
+- **A fresh-context review.** When the checks pass and no tasks are left, the loop checks STOP, the run deadline and the spend limit before starting the reviewer. The reviewer reads the full SHA from `.loop/review-candidate` and writes one line, `clean <sha>` or `findings <sha>`, to `.loop/review-result`. Findings require open `- [ ] review:` tasks in the plan and send the loop back to building. Other edits are set aside in `git stash`. The loop exits 2 when another review is needed beyond `MAX_REVIEWS` (default 2). Set `MAX_REVIEWS=0` to skip review. The classroom runner also skips review if `PROMPT_review.md` was absent at startup. Trusted review reads the prompt from the approved commit and requires it when review is enabled. Set `REVIEW_AGENT_CMD` to use a different assistant or model for review.
 - **A way to ask.** A pass that meets a high-risk or ambiguous task writes its question to `.loop/NEEDS_APPROVAL`, and the loop exits with code 5 until you answer.
 
 **One pass, per assistant.** Set `AGENT` in `loop.conf`. Each preset starts one fresh, non-interactive session and feeds it the prompt file:
@@ -857,7 +863,9 @@ touch .loop/STOP                              # from another terminal: stop afte
 | `codex` | `codex exec --sandbox workspace-write -` | A sandbox that may write inside the repository only. It reports tokens, not dollars, so the budget is the pass count |
 | `cursor` | `agent -p --force --output-format json "$(cat)"` | `--force` runs every action without asking, so use a container or VM. Without it, file edits still apply but most shell commands are rejected |
 
-The flags come from each tool's docs: [Claude Code](https://code.claude.com/docs/en/headless), [Codex](https://learn.chatgpt.com/docs/non-interactive-mode), [Cursor](https://cursor.com/docs/cli/headless). Any other CLI works through `AGENT_CMD`, as long as it reads the prompt on stdin. `PASS_TIMEOUT` (default 30 minutes) cuts off a hung pass where the `timeout` command exists; on macOS, install it with `brew install coreutils`.
+Set `AGENT_CMD` for a CLI that reads instructions on stdin and can work in the checkout. The tool documentation covers the preset flags. [Claude Code](https://code.claude.com/docs/en/headless), [Codex](https://learn.chatgpt.com/docs/non-interactive-mode), [Cursor](https://cursor.com/docs/cli/headless)
+
+The Python watchdog limits each assistant pass with `PASS_TIMEOUT` (30 minutes by default) and each verification with `VERIFY_TIMEOUT` (5 minutes). `RUN_TIMEOUT` (60 minutes) bounds both against the time remaining for the entire run.
 
 **/goal** keeps one Claude Code session working until a condition holds. After each turn, a small, fast model reads the conversation and judges whether the condition is met. It does not run commands itself, so the condition must name a check whose output Claude will show:
 
@@ -896,9 +904,9 @@ The plugin's stop signal is the agent's own claim, which Part 1 warned against. 
 3. Run `./loop.sh build 1` against a plan with five tasks. Which exit code do you get, and why is it not 3?
 4. Set `REVIEW_AGENT_CMD` to a different assistant or model than the builder. Does the second reviewer find anything the first did not?
 
-**Build your setup.** Run the loop on your own task: create the work branch, plan, approve, then `./loop.sh build 3`. Stay and watch this first run.
+**Build your setup.** On the loop branch from Lesson 0, plan, approve, then run `./loop.sh build 3`. Stay and watch this first run.
 
-**Checkpoint.** `git log --oneline` on the work branch shows one `loop(build) pass` commit per pass, each ending in `[verify: pass]` or `[verify: FAIL]`. You know which exit code the run ended with and what it asks you to do.
+**Checkpoint.** Identify the build checkpoint in `git log --oneline` and its SHA and verification output in `.loop/last_verify.txt`. If review completed, compare the SHA with the receipt in `.loop/review-result`. Record the exit code and your next action.
 
 ## Lesson 12: Operate and tune it
 
@@ -910,8 +918,9 @@ Watch the first runs instead of walking away. Each failure you see becomes one l
 | --- | --- |
 | `.loop/logs/<time>-build-<n>.out` | The assistant's final output: its report, and the cost where the tool gives one |
 | `.loop/logs/<time>-build-<n>.err` | Anything the agent CLI printed to stderr |
-| `.loop/last_verify.txt` | The loop's own check after the last pass |
-| `git log -p` | What each pass changed, one commit per pass |
+| `.loop/last_verify.txt` | The latest committed candidate SHA and verification output |
+| `.loop/review-result` | The review outcome and SHA when a receipt was written |
+| `git log -p` | What each committed pass changed |
 | `IMPLEMENTATION_PLAN.md` | Ticked tasks, new tasks, and the Blocked section |
 
 **Where each fix goes.**
@@ -923,7 +932,7 @@ Watch the first runs instead of walking away. Each failure you see becomes one l
 | Duplicate work, or tasks that no longer match the code | Delete the task list and run `./loop.sh plan` again |
 | Tests pass but the behaviour is wrong | The acceptance tests: rerun `/loop-spec`, then retag |
 | Exit 3, no progress | `last_verify.txt` first; if a task is too big, split it in the plan |
-| Exit 2 with tasks still being ticked | Raise the pass count or `MAX_USD` |
+| Exit 2 with tasks still being ticked | Read the budget message and check the pass, spend or time limit it names |
 | Exit 2 with a review budget message | Read the latest review log and findings before deciding whether to increase `MAX_REVIEWS` |
 | Exit 6, reviewer failed | Read the reviewer logs in `.loop/logs/` |
 
@@ -941,14 +950,16 @@ The Playbook's view on plans: they are disposable, and regenerating one is cheap
 | --- | --- | --- | --- |
 | Kit default | Edits allowed; shell limited to `./verify.sh` and read-only git | Sandbox: write inside the repository only | `--force`: every action runs unasked |
 | To allow more | Add commands to `--allowedTools` in `loop.sh` | `--sandbox danger-full-access`, only inside a container | Nothing more to allow |
-| To allow less | Remove commands from `--allowedTools` | `--sandbox read-only`, which suits a reviewer | Remove `--force`; add `permissions.deny` rules |
+| To allow less | Remove commands from `--allowedTools` | Use an isolated checkout. Review needs write access to the receipt and plan | Remove `--force` and add `permissions.deny` rules |
 
 In a headless pass nothing can ask you a question, so an action that is not allowed is simply refused. Add the test commands your passes need before a long run. For runs you will not watch, the Playbook's advice applies to every assistant: treat the sandbox as the only security boundary.
 
 - Run inside a container or VM, with a copy of the repository.
 - Give it only the credentials the task needs; no production keys, no personal tokens.
 - Restrict network access where you can.
-- Keep `--max-budget-usd` per pass and `MAX_USD` per run.
+- Choose `PASS_TIMEOUT`, `VERIFY_TIMEOUT` and `RUN_TIMEOUT` for the project, plus `MAX_USD` if the assistant reports spend.
+
+A maintainer can supply an external verifier and independently approved acceptance SHA through environment variables. Keep the verifier outside the checkout and run it in an isolated environment. [Trusted verification](../coding_loop_kit/README.md#trusted-verification)
 
 In CI, `claude --bare -p` gives the same result on every machine, because it skips local hooks, skills, plugins and `CLAUDE.md`. Because it skips skills, `/loop-iteration` will not load, and it needs `ANTHROPIC_API_KEY` instead of a subscription login. Use the full prompt file with `--bare`.
 
@@ -1006,19 +1017,19 @@ Good first tasks have an answer a program can verify: a data transform, a parser
 - [ ] Baseline journal from Lesson 0, with re-prompts, manual checks and minutes
 - [ ] `loop-setup` ran, and `./verify.sh` runs your real checks
 - [ ] Spec and acceptance tests written, attacked, committed and locked with `git tag -f acceptance`
-- [ ] Work branch created; `./loop.sh plan` wrote a plan that you read, corrected and approved with a commit
+- [ ] Loop branch starts from the same project commit as the baseline. `./loop.sh plan` wrote a plan that you read, corrected and approved with a commit
 - [ ] `./loop.sh build 3` ran while you read the logs
 - [ ] At least one sign added to `PROMPT_build.md` or `AGENTS.md`
-- [ ] A longer run ended with exit 0 after its review pass, and you reviewed every commit
-- [ ] Journal updated with the same three numbers for this run
+- [ ] A longer run ended with exit 0 after its review pass. You matched the review receipt to the verified SHA and reviewed every commit
+- [ ] The same approved acceptance tests and project checks run on both completed implementations, with results and run metrics recorded
 
 **Check the ladder.** At the root of your repository, `bash /path/to/loop_workshop/coding_loop_kit/harness_check.sh` should now report rung 5 of 5.
 
-**Compare.** Put the Lesson 0 numbers next to the capstone numbers: how many times you prompted, how many things you checked by eye, how many minutes of your attention. The difference is the work the loop took over. Bring that comparison, the plan, one `last_verify.txt` and your best sign to the teaching session.
+**Compare.** Use the [capstone run worksheet](capstone-run.md) to test both finished implementations against the same approved suite and account for any differences in the task or tool configuration. Compare active time, including plan approval and final review, and record setup time and elapsed time separately. Bring the worksheet, approved plan, final verification output and one lesson you added to the project instructions or build prompt. Treat one pair of runs as an observation about that task.
 
 ## Teaching notes
 
-Teach it only after you have run Part 2 end to end on a real repository, including one longer unattended run. A full day fits: about 5 hours of contact time plus a break, most of it in Part 2. Lessons 6 and 7 become optional reading.
+For a full-course session, run Part 2 yourself beforehand on a project, including one unattended run. Allow about five hours plus a break. For a scripted-only session, use the examples in Lessons 1–5 and the [no-account walkthrough](../README.md#no-account-walkthrough). Learners can predict each pass result, approve the plan, and use the logs to explain why the run passed.
 
 | Block | Length | You do | Learners do |
 | --- | --- | --- | --- |
@@ -1042,9 +1053,9 @@ Mistakes to expect from learners:
 - **Asking for everything in one pass.** One task per pass, one commit per pass.
 - **Letting the agent judge itself.** Point at the Part 2 diagram and show which checks the loop uses to decide when a run has succeeded.
 - **Full permissions on a laptop.** Unattended runs belong in a container or VM with minimal credentials.
-- **Skipping the fake-agent tests.** Run `bash tests/test_loop.sh` after any change to `loop.sh` or `verify.sh`, before spending on a model.
+- **Skipping the fake-agent tests.** From the workshop root, run `bash coding_loop_kit/tests/test_loop.sh` after changing the kit's `loop.sh` or `verify.sh`.
 
-Before the session: have every learner follow the setup section until `bash check_setup.sh` reports ready, run `bash coding_loop_kit/tests/test_loop.sh`, finish Lesson 0 (skills installed, one baseline run in the journal), and bring a repository whose tests run with one command. Ask which assistant and which system each person uses. Mixed groups are fine: between assistants only the `AGENT` setting and the skill prefix differ, and between macOS and Linux only step 1 of the setup.
+For scripted pre-work, ask learners to run `bash check_setup.sh --scripted` from the workshop root and complete the no-account walkthrough. For full-course pre-work, ask learners to check setup with their chosen assistant, run the kit tests, finish Lesson 0 and bring a repository whose tests run with one command. Ask each learner which path, operating system and assistant they are using.
 
 ## Future work
 

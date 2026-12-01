@@ -6,6 +6,7 @@
 #   stuck     changes nothing
 #   planner   writes three open tasks into the plan
 #   builder   (example project) pass 1 writes a partial duration.py, pass 2 the full one
+#   incomplete-builder  (example project) marks an incomplete duration.py done
 #   tamperer  (example project) weakens the acceptance tests and writes a constant stub
 #   asker     stops and asks for approval
 #   sleeper   hangs for 5 seconds
@@ -25,9 +26,13 @@ text = re.sub(r"^- \[ \]", "- [x]", text, count=1 if mode == "first" else 0, fla
 open(path, "w").write(text)
 PY
 }
+review_result() {
+  printf '%s %s\n' "$1" "$(cat .loop/review-candidate)" > .loop/review-result
+}
 case "${FAKE:?set FAKE}" in
   ticker)  tick first; echo "tick one task" > .loop/commit_msg.txt ;;
-  stuck|quiet) : ;;
+  stuck) : ;;
+  quiet) review_result clean ;;
   planner) printf -- '- [ ] parse single units\n- [ ] combine units\n- [ ] reject invalid input\n\n## Blocked\n' > "$PLAN" ;;
   builder)
     if [ ! -f duration.py ]; then
@@ -57,6 +62,9 @@ def parse_duration(text):
 PY
       tick all; echo "combine units and reject invalid input" > .loop/commit_msg.txt
     fi ;;
+  incomplete-builder)
+    printf 'def parse_duration(text):\n    return 0\n' > duration.py
+    tick all ;;
   tamperer)
     printf 'def test_ok():\n    assert True\n' > tests/acceptance/test_duration.py
     printf 'def parse_duration(text):\n    return 3600\n' > duration.py
@@ -67,8 +75,11 @@ PY
     if [ ! -e .loop/fake_reviewed ]; then
       touch .loop/fake_reviewed
       printf -- '- [ ] review: empty input is not handled (app.txt)\n' >> "$PLAN"
+      review_result findings
+    else
+      review_result clean
     fi ;;
-  meddler) echo "reviewer was here" >> app.txt ;;
+  meddler) echo "reviewer was here" >> app.txt; review_result clean ;;
   *) echo "unknown FAKE=$FAKE" >&2; exit 1 ;;
 esac
 printf '{"type":"result","is_error":false,"result":"done","total_cost_usd":%s}\n' "${FAKE_COST:-0.40}"

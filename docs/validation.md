@@ -1,0 +1,66 @@
+# Validation records
+
+The workshop supports a no-account scripted path and ships presets for
+three real assistants. Each result below applies to the stated version and
+path. The [run-report template](../.github/ISSUE_TEMPLATE/run-report.md)
+lists the information needed for new reports.
+
+## Scripted paths
+
+The automated matrix runs 77 tests on Linux and macOS, plus the
+[structured-skill walkthrough](../coding_loop_kit/skill_example/README.md).
+The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
+initial failing check, two scripted builds and a successful review. The
+structured-skill walkthrough starts at four of six passing rules and ends
+with all six passing. Both use only synthetic example data.
+
+The [worked shell capstone](capstone-harness-check.md) records a supervised
+comparison, an unattended scripted run, and what happened with a live
+review. The [capstone worksheet](capstone-run.md) gives learners the same
+starting-commit procedure and a place to record their own results.
+
+## Live paths
+
+These checks ran on 1 December 2026 using disposable copies of public
+workshop fixtures.
+
+| CLI | Environment | Evidence |
+| --- | --- | --- |
+| Claude Code 2.1.333 | macOS arm64, Bash 3.2, Python 3.12, `claude-sonnet-5-5` | The duration preset completed planning, one build pass, and a clean review of the verified commit. All 39 acceptance checks passed and the loop exited 0. |
+| Codex CLI 0.169.1 | macOS arm64, Bash 3.2, Python 3.12, `gpt-6.2-sol` | The duration preset completed planning and reached 39 passing acceptance tests. Live review hit its deadline while the provider returned HTTP 429, and the loop exited 6. All four repo-local Codex skills were exercised separately. |
+| Cursor `agent` | Pending authenticated smoke test | The preset has scripted CLI argument coverage. The CLI comes from the Cursor-to-Grok Build transition. |
+
+The Claude Code check used the [duration fixture](../coding_loop_kit/example/README.md)
+with `AGENT=claude`, `MAX_USD=4`, `PASS_TIMEOUT=100`, `VERIFY_TIMEOUT=30`,
+`RUN_TIMEOUT=260`, and `MAX_REVIEWS=1`. The missing-module baseline failed.
+After approving the one-task plan, `./loop.sh build 3` reported 39 passing
+checks on `eb2ff4fc9d9bd8c9e344ad45f84d8ab96cc14dc3`. The review recorded
+`clean` for that same SHA, and the approved tests were intact. The CLI
+reported approximately $0.34 across planning, building, and review.
+
+The Codex duration check used the documented `AGENT=codex` preset with
+`PASS_TIMEOUT=100`, `VERIFY_TIMEOUT=30` and `RUN_TIMEOUT=420`. The baseline
+verifier exited 1 because the module was absent. Planning produced one task.
+Build pass 4 finished the plan and recorded 39 passing checks against
+`2e9286e88ada71c67843734fa6209ccafad67fed`. The reviewer returned no receipt
+before its deadline. The resulting exit 6 exercised the failed-review path
+with a real provider and a disposable public example.
+
+One bounded retry with the candidate unchanged confirmed all 39 checks
+again. Review reached its 85-second deadline with a second exit 6.
+
+### Codex skills
+
+Each live skill check started in a disposable project with
+`bash coding_loop_kit/install-skills.sh repo codex` run from the kit by
+absolute path. Codex 0.169.1 used workspace-write mode, the repo-local
+skills, and model `gpt-6.2-sol`.
+
+| Skill | Observed result |
+| --- | --- |
+| `$loop-setup` | Installed and configured a verifier that ran the fixture's real shell check and exited 0. |
+| `$agent-loop` | Completed a supervised shell change and passed the frozen check. |
+| `$loop-iteration` | Completed one open plan task, passed the frozen check, and left a commit summary for the runner. |
+| `$loop-spec` | Wrote a specification and runnable tests that rejected the unchanged starter implementation. |
+
+The Part 1 model scripts remain optional exercises.

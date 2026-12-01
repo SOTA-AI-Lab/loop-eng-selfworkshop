@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests harness_check.sh and add-to-repo.sh. No model, no cost.
+# Tests check_setup.sh, harness_check.sh and add-to-repo.sh. No model, no cost.
 #   bash tests/test_tools.sh
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,6 +48,41 @@ check "the example project is on rung 5" "[ \"\$(level $e)\" = 5 ]"
 
 n="$(mktemp -d)"; (cd "$n" && bash "$KIT/add-to-repo.sh" > "$n.add" 2>&1); rc=$?
 check "add-to-repo refuses a folder that is not a git repository" "[ $rc -ne 0 ] && [ ! -e $n/loop.sh ]"
+
+# Restrict PATH and Git config so the setup checks never depend on installed assistants or a user's identity.
+setup_dir="$(mktemp -d)"
+setup_python="$(command -v python3)"
+mkdir -p "$setup_dir/bin" "$setup_dir/repo"
+for tool in git grep head uname; do
+  ln -s "$(command -v "$tool")" "$setup_dir/bin/$tool"
+done
+cat > "$setup_dir/bin/python3" <<'PYTHON'
+#!/bin/bash
+if [ "${SETUP_TEST_SKIP_SITE:-0}" -eq 1 ]; then exec "$SETUP_TEST_PYTHON" -S "$@"; fi
+exec "$SETUP_TEST_PYTHON" "$@"
+PYTHON
+chmod +x "$setup_dir/bin/python3"
+git -C "$setup_dir/repo" init -q
+run_setup() {
+  (cd "$setup_dir/repo" && GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    SETUP_TEST_PYTHON="$setup_python" PATH="$setup_dir/bin" /bin/bash "$KIT/../check_setup.sh" "$@") > "$setup_dir/out" 2>&1
+}
+
+run_setup --scripted; rc=$?
+check "scripted setup is ready without a Git identity or assistant" "[ $rc -eq 0 ] && grep -q '^Ready:' \"$setup_dir/out\""
+
+git -C "$setup_dir/repo" config --local user.name 'Setup Test'
+git -C "$setup_dir/repo" config --local user.email setup@example.invalid
+run_setup; rc=$?
+check "live setup still requires an assistant CLI" "[ $rc -eq 1 ] && grep -q 'MISSING  an assistant CLI' \"$setup_dir/out\" && ! grep -q 'MISSING  git identity' \"$setup_dir/out\""
+
+printf '#!/bin/bash\nexit 99\n' > "$setup_dir/bin/codex"
+chmod +x "$setup_dir/bin/codex"
+run_setup; rc=$?
+check "live setup accepts a repository-local Git identity" "[ $rc -eq 0 ] && grep -q '^Ready:' \"$setup_dir/out\""
+
+SETUP_TEST_SKIP_SITE=1 PYTHONPATH= run_setup --scripted; rc=$?
+check "scripted setup still requires pytest" "[ $rc -eq 1 ] && grep -q 'MISSING  pytest' \"$setup_dir/out\""
 
 echo
 echo "$pass passed, $failed failed"

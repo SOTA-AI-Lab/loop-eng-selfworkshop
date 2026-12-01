@@ -26,9 +26,6 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install pytest
         run: python3 -m pip install pytest
-      - name: Install coreutils on macOS (gtimeout, as the workbook's setup does)
-        if: runner.os == 'macOS'
-        run: brew install coreutils
       - name: Versions
         run: |
           bash --version | head -n 1
@@ -40,5 +37,7 @@ jobs:
         run: python3 -m pytest -q answers/
       - name: Loop tests (scripted assistant, no model, no cost)
         run: bash coding_loop_kit/tests/test_loop.sh
-      - name: Tool tests (harness_check.sh, add-to-repo.sh)
+      - name: Tool and setup tests
         run: bash coding_loop_kit/tests/test_tools.sh
+      - name: Scripted skill walkthrough
+        run: bash coding_loop_kit/skill_example/run.sh

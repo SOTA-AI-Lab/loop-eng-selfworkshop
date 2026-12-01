@@ -5,24 +5,30 @@ title: "Run report: <assistant> on <macOS or Linux>"
 labels: run-report
 ---
 
-The maintainers' tests use a scripted assistant, so reports from real runs are
-the most useful thing you can send. Remove anything private before posting:
-logs can contain your code and your prompts.
+Reports from real assistants help verify the preset and skill instructions.
+Redact credentials, private code, and prompts before sharing logs.
 
 **Machine**
 
 - Operating system and version:
+- Workshop commit and date:
 - Assistant and version (`claude --version`, `codex --version` or `agent --version`):
+- Model and settings used:
 - Output of `bash check_setup.sh`:
 
 **What you ran**
 
 <!-- For example: ./loop.sh plan, then ./loop.sh build 5, on the example project -->
 
+- Exact preset or command, including timeout and budget settings:
+- Initial check result and approved acceptance commit:
+
 **What happened**
 
 - Exit code and the last lines the loop printed:
+- Final candidate, verification result, and review receipt if present:
 - Number of passes, and cost if your assistant reports it:
+- Elapsed time and any manual interventions:
 - Anything in the workbook that did not match what you saw (lesson and sentence):
 
 **Lessons or flags that need fixing**

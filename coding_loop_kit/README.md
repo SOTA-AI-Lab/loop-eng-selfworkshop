@@ -1,7 +1,8 @@
 # Coding loop kit
 
-Turns a good supervised prompt (The Agent Loop) into a loop that can run
-unattended in your own repository, with Claude Code, Codex or Cursor.
+Turns a supervised prompt (The Agent Loop) into a loop for your own repository.
+See the [validation records](../docs/validation.md) for the CLI versions and
+paths tested with real assistants.
 
 | Path | What it is |
 | --- | --- |
@@ -15,7 +16,9 @@ unattended in your own repository, with Claude Code, Codex or Cursor.
 | harness_check.sh | Read-only: reports which rungs of the harness ladder a repository has, and the next one to add |
 | add-to-repo.sh | Copies the loop files into a repository without a skill; never overwrites, never commits |
 | example/ | A small Python project already set up, ready for ./loop.sh plan |
-| tests/ | 32 tests for loop.sh, verify.sh, the installer and the example, and 11 for the two scripts above, with a fake assistant |
+| [skill_example/](skill_example/README.md) | A scripted walkthrough that improves structured rules in a Markdown skill |
+| trusted/ | Reference external verifier for the duration example |
+| tests/ | 47 loop and verifier tests and 15 setup and kit tool tests |
 
 ## Install the skills
 
@@ -68,22 +71,78 @@ fill in verify.sh and AGENTS.md with your project's commands:
     cd /path/to/your/repository
     bash /path/to/coding_loop_kit/add-to-repo.sh
 
-Stop between passes with `touch .loop/STOP`. Logs are in `.loop/logs/`.
-The loop never pushes. Passes never commit; the loop commits each pass to the work branch.
+Stop before the next assistant call with `touch .loop/STOP`. The loop commits
+build changes to the work branch before verifying that exact commit. The
+verified SHA and test output are in `.loop/last_verify.txt`. Assistant logs
+are in `.loop/logs/`.
+
+## Trusted verification
+
+The classroom loop runs the checkout's `verify.sh`. For a separate
+verification boundary, run a copy of the loop from a maintainer-controlled
+location. Set both of these in the operator's environment:
+
+- `TRUSTED_VERIFY` is an absolute path to an executable outside the assistant's
+  checkout. It receives the repository root, candidate commit SHA, and approved
+  acceptance commit SHA as three separate arguments.
+- `TRUSTED_ACCEPTANCE_SHA` is the full commit SHA the maintainer recorded at
+  approval. The candidate's local `acceptance` tag must still point there.
+
+For the duration fixture, set `TRUSTED_VERIFY` to the protected copy of
+`trusted/duration-verify.sh`. The reference loads the candidate's
+`duration.py` at the committed SHA and the approved tests at the separately
+pinned SHA. It runs them with its own pytest configuration. Trusted mode takes
+runner settings from the operator's environment and skips the checkout's
+`loop.conf` and `VERIFY_CMD`. If `MAX_REVIEWS` is positive, it also takes
+the review prompt from the approved commit. A missing or empty approved
+prompt stops the run before launching the assistant.
+
+Launch the protected runner from the candidate directory. For example, with
+`workshop` pointing to a maintainer-controlled checkout and `approved_sha`
+holding the independently recorded approval:
+
+```bash
+TRUSTED_VERIFY="$workshop/coding_loop_kit/trusted/duration-verify.sh" \
+  TRUSTED_ACCEPTANCE_SHA="$approved_sha" AGENT=codex \
+  bash "$workshop/coding_loop_kit/skills/loop-setup/templates/loop.sh" build 5
+```
+
+Keep the runner, verifier, dependencies, and approval value out of the
+assistant's writable scope. Run candidate code in an isolated environment
+without secrets or access to the verifier's publishing identity. The directory
+location alone supplies no isolation. Inspect the verified SHA and
+`.loop/review-result` before shipping the branch.
+
+## Deadlines and review results
+
+Python 3.10+ bounds assistant commands and verification. The defaults are
+`PASS_TIMEOUT=1800`, `VERIFY_TIMEOUT=300`, and `RUN_TIMEOUT=3600` seconds.
+The run budget bounds the assistant and verifier deadlines. `MAX_USD` is a
+threshold on reported spend for launching another assistant call, including
+review. A call that has already started can take spend above the threshold.
+
+A configured reviewer must write exactly one newline-terminated record to
+`.loop/review-result`. Use `clean <full-sha>` when there are no findings or
+`findings <full-sha>` when adding open review tasks. Read the exact SHA from
+`.loop/review-candidate`. A missing, malformed, or mismatched receipt fails
+the review. A custom reviewer supplied by `REVIEW_AGENT_CMD` follows the same
+contract.
 
 ## loop.sh exit codes
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | 0 | Build passed: checks pass, approved tests are intact, the plan has no open tasks, and any configured review completed with no findings | Review the branch, open a pull request |
-| 2 | Build passes, `MAX_USD`, or the review budget ran out | Read the plan and logs to see which budget ran out |
+| 2 | A pass, deadline, spend, or review budget ran out | Read the plan and logs to see which budget ran out |
 | 3 | No progress for PATIENCE passes | Read .loop/last_verify.txt; fix the spec, prompt or plan |
 | 4 | Stopped by you | Run ./loop.sh build again |
 | 5 | A pass asked for approval | Answer in the spec or plan, delete .loop/NEEDS_APPROVAL, run again |
 | 6 | The configured review could not complete | Read the reviewer logs in `.loop/logs/` |
 | 1 | Setup error | Read the message |
+| 130 | Interrupted with Ctrl-C | Inspect the current branch and logs before restarting |
 
-Review is skipped if `PROMPT_review.md` is absent or `MAX_REVIEWS=0`.
+Set `MAX_REVIEWS=0` to skip review. The classroom path also skips review
+when `PROMPT_review.md` was absent at startup.
 
 ## Assistants
 
@@ -91,8 +150,8 @@ Set `AGENT` in loop.conf or the environment. Each preset is one fresh session pe
 
 | AGENT | Command for one pass | Notes |
 | --- | --- | --- |
-| claude | `claude -p --output-format json --permission-mode acceptEdits --allowedTools "..." --max-turns 60 --max-budget-usd 3` | Reports cost, so MAX_USD works |
-| codex | `codex exec --sandbox workspace-write -` | Sandboxed to the repository; budget is the pass count |
+| claude | `claude -p --output-format json --permission-mode acceptEdits --allowedTools "..." --max-turns 60 --max-budget-usd 3` | Reported spend counts toward `MAX_USD` |
+| codex | `codex exec --sandbox workspace-write -` | Uses workspace-write. Bound passes and wall time. |
 | cursor | `agent -p --force --output-format json "$(cat)"` | --force runs every action unasked: use a container or VM |
 
 Any other CLI: `AGENT_CMD='<command that reads the prompt on stdin>' ./loop.sh build 10`.
@@ -100,9 +159,9 @@ Use a second model as reviewer with `REVIEW_AGENT_CMD`.
 
 ## Test the kit
 
-    bash tests/test_loop.sh        # expect: 32 passed, 0 failed
-    bash tests/test_tools.sh       # expect: 11 passed, 0 failed
+    bash tests/test_loop.sh        # expect: 47 passed, 0 failed
+    bash tests/test_tools.sh       # expect: 15 passed, 0 failed
+    bash skill_example/run.sh      # expect: 6 skill cases passed
 
-These tests use a fake assistant. They prove the loop's logic and that each
-preset hands the prompt over the way the CLI's documentation describes. The
-real claude, codex and agent commands were not run when the kit was built.
+These tests use scripted assistants and stub CLI binaries. See the
+[validation records](../docs/validation.md) for live setup and run evidence.

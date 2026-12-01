@@ -5,8 +5,9 @@
 Build the harness around your coding assistant one piece at a time: an
 instruction file, one check command, an approved snapshot of acceptance
 tests, a loop that stops on a condition, and a reviewer that did not write the
-code. It works with Claude Code, Codex and Cursor, and with any assistant that
-has a command-line mode.
+code. The kit ships presets for Claude Code, Codex and Cursor's `agent` CLI,
+plus a command adapter for other assistants. See the
+[validation records](docs/validation.md) for tested versions and paths.
 
 You start with a prompt you run by hand, The Agent Loop, and end with a coding
 loop that runs unattended in your own repository.
@@ -38,6 +39,7 @@ demo="$(mktemp -d)"
 python3 -m venv "$demo/.venv"
 source "$demo/.venv/bin/activate"
 python -m pip install pytest
+bash check_setup.sh --scripted
 
 mkdir "$demo/project"
 cp -R coding_loop_kit/example/. "$demo/project/"
@@ -76,7 +78,12 @@ git log -3 --oneline
 Look for `verify=FAIL` on pass 1, `verify=pass` on pass 2, then
 `review 1/2` and `loop: PASSED`. The Git log shows both build commits.
 Read `.loop/last_verify.txt` for the final test result and `.loop/logs/`
-for the individual passes.
+for the individual passes. The check and `.loop/review-result` record the
+same candidate commit.
+
+To see the same loop improve structured rules in a Markdown skill, run
+`bash coding_loop_kit/skill_example/run.sh` from the workshop root.
+[Skill example](coding_loop_kit/skill_example/README.md)
 
 When you're ready to try this in your own project, use the quick start below
 to put your real test command in `verify.sh` and document it in `AGENTS.md`.
@@ -90,10 +97,11 @@ installs all of them.
 ```bash
 git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
 cd loop_workshop
-bash check_setup.sh                          # is this machine ready? prints the fix for anything missing
-bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 32 passed, 0 failed
+bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 47 passed, 0 failed
+bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 15 passed, 0 failed
 
 cd /path/to/your/repository
+bash /path/to/loop_workshop/check_setup.sh                    # checks the live assistant setup from this project
 bash /path/to/loop_workshop/coding_loop_kit/harness_check.sh   # read-only: which rung are you on?
 bash /path/to/loop_workshop/coding_loop_kit/add-to-repo.sh     # copies the loop files; never overwrites, never commits
 ```
@@ -127,6 +135,8 @@ Each rung is useful without the next. You can stop at any rung.
 | --- | --- | --- |
 | `docs/workbook.md` | The course: setup, the harness ladder, Lessons 0 to 13, teaching notes, sources | no |
 | `docs/answer-key.md` | An answer for every exercise | no |
+| `docs/validation.md` | Evidence for scripted and live paths | no |
+| `docs/capstone-harness-check.md` | A worked capstone on the workshop's own shell utility | see report |
 | `check_setup.sh` | Checks a Mac or Linux machine and prints the fix for anything missing | no |
 | `SPEC.md`, `checker.py`, `candidates.py`, `attacks.py` | Part 1, Lessons 2 and 3: a spec, a checker and the attacks on it | no |
 | `harness.py`, `scripted_agents.py`, `run_demo.py`, `test_loop.py` | Lessons 4 and 5: a loop with three exits, tested with scripted agents | no |
@@ -137,29 +147,21 @@ Each rung is useful without the next. You can stop at any rung.
 
 ## What has been tested, and what has not
 
-Tested without a model: 58 automated tests. The GitHub Actions workflow in this
+Tested without a model: 77 automated tests and a scripted skill walkthrough.
+The GitHub Actions workflow in this
 repository runs them on Linux and on macOS (bash 3.2) for every push and pull
 request.
 
 ```bash
 python3 -m pytest -q                         # 7 passed: the Part 1 loop
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
-bash coding_loop_kit/tests/test_loop.sh      # 32 passed: loop.sh, verify.sh, the installer, the example
-bash coding_loop_kit/tests/test_tools.sh     # 11 passed: harness_check.sh, add-to-repo.sh
+bash coding_loop_kit/tests/test_loop.sh      # 47 passed: loop.sh, verifier, installer, and example
+bash coding_loop_kit/tests/test_tools.sh     # 15 passed: setup check, harness check, and installer
+bash coding_loop_kit/skill_example/run.sh   # scripted Markdown skill walkthrough
 ```
 
-Not tested when this was published:
-
-- Real runs of `claude`, `codex` and `agent`. The tests use a scripted
-  assistant and stub binaries. Flags come from each tool's documentation as of
-  November 2026, so check them against `--help`.
-- The four skills, which need a real assistant.
-- The install steps and `check_setup.sh` on a real Mac. CI covers the tests
-  only.
-- The two Part 1 scripts that call a model, `llm_agent.py` and
-  `deep_agents_loop.py`.
-
-If you run any of these, please open a run report: see
+The [validation records](docs/validation.md) list the live CLI and skill
+checks separately. To add a versioned run report, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Before you run a loop
@@ -170,8 +172,11 @@ If you run any of these, please open a run report: see
   about. The Cursor preset uses `--force`, which runs every action unasked.
 - The loop never pushes. Passes never commit: the loop commits each pass to
   the work branch, so you can read and revert them.
-- A loop spends money or quota. `MAX_USD` works only with Claude Code, which
-  reports cost. For other assistants the budget is the number of passes.
+- A loop spends money or quota. Bound the number of passes and wall time.
+  `MAX_USD` stops new passes once the assistant's reported spend reaches
+  the threshold. A pass already running can exceed it.
+- For unattended runs, place the verifier and approved inputs under a separate
+  trust policy. See [trusted verification](coding_loop_kit/README.md#trusted-verification).
 - Part 1's checker runs candidate code in a child process with a timeout. That
   contains crashes and hangs. It is not a security sandbox.
 

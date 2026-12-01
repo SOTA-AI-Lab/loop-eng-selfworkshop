@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check_setup.sh: is this machine ready for the workshop? It only looks; it changes nothing.
-#   bash check_setup.sh
+#   bash check_setup.sh [--scripted]
 # Works on macOS and Linux (including WSL). Exit code 0 means ready.
 set -u
 passed=0; missing=0
@@ -9,6 +9,18 @@ ok()   { printf '  ok       %s\n' "$1"; passed=$((passed + 1)); }
 note() { printf '  note     %s\n' "$1"; }
 miss() { printf '  MISSING  %s\n           fix: %s\n' "$1" "$2"; missing=$((missing + 1)); }
 have() { command -v "$1" >/dev/null 2>&1; }
+usage() {
+  echo "Usage: bash check_setup.sh [--scripted]"
+  echo "  --scripted  Check prerequisites for the no-account walkthrough."
+}
+
+if [ "$#" -gt 1 ]; then usage >&2; exit 2; fi
+case "${1:-}" in
+  "") mode=live ;;
+  --scripted) mode=scripted ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
 
 case "$(uname -s)" in
   Darwin) platform=macOS ;;
@@ -33,10 +45,14 @@ echo
 echo "Required"
 if have git; then
   ok "git: $(git --version | head -n 1)"
-  if [ -n "$(git config --global user.email 2>/dev/null)" ] && [ -n "$(git config --global user.name 2>/dev/null)" ]; then
-    ok "git identity: $(git config --global user.name) <$(git config --global user.email)>"
+  if [ "$mode" = scripted ]; then
+    note "the walkthrough sets a Git identity in its disposable repository"
+  elif [ -n "$(git config user.email 2>/dev/null)" ] && [ -n "$(git config user.name 2>/dev/null)" ]; then
+    ok "git identity: configured for this directory"
   else
-    miss "git identity (the loop makes commits)" "git config --global user.name \"Your Name\" && git config --global user.email you@example.com"
+    identity_scope=--local
+    if [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" != true ]; then identity_scope=--global; fi
+    miss "git identity (the loop makes commits)" "git config $identity_scope user.name \"Your Name\" && git config $identity_scope user.email you@example.com"
   fi
 else
   if [ "$platform" = macOS ]; then miss "git" "xcode-select --install"; else miss "git" "$install git"; fi
@@ -58,51 +74,52 @@ else
   miss "python3" "$install $pyvenv_pkg"
 fi
 
-echo
-echo "Assistants (you need at least one)"
-found=0
-for pair in "claude:Claude Code" "codex:Codex" "agent:Cursor CLI"; do
-  cmd="${pair%%:*}"; name="${pair#*:}"
-  if have "$cmd"; then
-    ok "$name: $cmd is on your PATH"
-    found=$((found + 1))
-  elif [ -x "$HOME/.local/bin/$cmd" ]; then
-    note "$name is installed in ~/.local/bin, which is not on your PATH. Add this line to $profile and open a new terminal:"
-    note "    export PATH=\"\$HOME/.local/bin:\$PATH\""
+if [ "$mode" = live ]; then
+  echo
+  echo "Assistants (you need at least one)"
+  found=0
+  for pair in "claude:Claude Code" "codex:Codex" "agent:Cursor CLI"; do
+    cmd="${pair%%:*}"; name="${pair#*:}"
+    if have "$cmd"; then
+      ok "$name: $cmd is on your PATH"
+      found=$((found + 1))
+    elif [ -x "$HOME/.local/bin/$cmd" ]; then
+      note "$name is installed in ~/.local/bin, which is not on your PATH. Add this line to $profile and open a new terminal:"
+      note "    export PATH=\"\$HOME/.local/bin:\$PATH\""
+    else
+      note "$name: not installed"
+    fi
+  done
+  if [ "$found" -eq 0 ]; then
+    miss "an assistant CLI" "install one: Claude Code, Codex or the Cursor CLI (commands are in the workbook's setup section)"
   else
-    note "$name: not installed"
+    note "Sign-in is not checked here. The headless pass in Lesson 4 proves it."
   fi
-done
-if [ "$found" -eq 0 ]; then
-  miss "an assistant CLI" "install one: Claude Code, Codex or the Cursor CLI (commands are in the workbook's setup section)"
-else
-  note "Sign-in is not checked here. The headless pass in Lesson 4 proves it."
 fi
 
 echo
 echo "Recommended"
-if have timeout || have gtimeout; then
-  ok "timeout: the loop can cut off a hung pass"
-elif [ "$platform" = macOS ]; then
-  note "no timeout command: passes will not be time-limited. Fix: brew install coreutils"
-else
-  note "no timeout command: passes will not be time-limited. Fix: $install coreutils"
-fi
 if have jq; then ok "jq"; else note "jq not found: fine, the loop reads costs with python3 instead"; fi
 if [ -n "${VIRTUAL_ENV:-}" ]; then
   ok "Python virtual environment active: $VIRTUAL_ENV"
 else
   note "no Python virtual environment is active. If pytest lives in one, run its activate line in every new terminal."
 fi
-if [ -f "$HOME/.claude/skills/agent-loop/SKILL.md" ] || [ -f "$HOME/.agents/skills/agent-loop/SKILL.md" ]; then
-  ok "workshop skills installed"
-else
-  note "workshop skills not installed yet: that is Lesson 0"
+if [ "$mode" = live ]; then
+  if [ -f "$HOME/.claude/skills/agent-loop/SKILL.md" ] || [ -f "$HOME/.agents/skills/agent-loop/SKILL.md" ]; then
+    ok "workshop skills installed"
+  else
+    note "workshop skills not installed yet: that is Lesson 0"
+  fi
 fi
 
 echo
 if [ "$missing" -eq 0 ]; then
-  echo "Ready: $passed checks passed. Next: bash coding_loop_kit/tests/test_loop.sh"
+  if [ "$mode" = scripted ]; then
+    echo "Ready: $passed checks passed. Continue with the no-account walkthrough."
+  else
+    echo "Ready: $passed checks passed. From the workshop root, run: bash coding_loop_kit/tests/test_loop.sh"
+  fi
   exit 0
 fi
 echo "Not ready: fix the $missing MISSING item(s) above, then run this again."

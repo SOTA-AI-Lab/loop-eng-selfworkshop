@@ -53,8 +53,8 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 
 ## Lesson 6: Memory, and a real model
 
-1. **Needs a model.** Expect run 2 to take the same number of attempts or fewer. On a task this small a strong model often passes on attempt 1 both times. That shows no benefit, and it is a real result, not a failure. To see the notes work, make run 1 harder: remove the examples from criterion 5, or use a smaller model. Compare total tokens as well as attempts, because notes make every prompt longer.
-2. **Needs a model.** Expect attempt 1 to return a value for invalid input, the checker to report "expected ValueError", and attempt 2 to fix it. The checker still enforces a rule the spec no longer states, so the feedback has to carry it. That works, but it costs an attempt on every run, and the agent sees at most eight failures at a time. A requirement belongs in the spec. Feedback is the safety net.
+1. **Checked.** With the scripted agent, `python3 run_demo.py` takes three attempts with empty notes and one with notes from the first run. The second run receives the reminder about valid combined durations and the required error for invalid input. **Optional model exercise.** Record attempts and total tokens on both runs. A model may pass on the first try both times. Notes make the prompt longer, so compare both measures.
+2. **Needs a model.** In this optional exercise the checker still enforces the omitted requirement. Watch for a failure message about the expected `ValueError` and see whether the agent fixes it. Keep requirements in the spec so the first attempt can use them.
 3. **Checked.** See `run_loop` in `answers/solutions.py`. It gains `max_tokens` and reads `agent.tokens_used` before each attempt, returning with budget exhausted once the limit is reached. `ModelAgent` already counts tokens. The test uses a scripted agent that adds 1000 tokens per call: with `max_tokens=2000` it stops after 2 attempts.
 
 ## Lesson 7: The same loop in Deep Agents
@@ -72,7 +72,7 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 ## Lesson 9: Specs and acceptance tests the agent cannot game
 
 1. **Open.** One to three is typical, and they are usually qualities: "clear error messages", "performant", "secure". If none moved, check that every remaining criterion has an exact value. If most moved, the feature is not ready for a loop yet.
-2. **Checked.** `./verify.sh` exits 1, and its first line reads: "FAIL: tests/acceptance is missing or changed since \<commit>. Restore it with: git checkout \<commit> -- tests/acceptance". After the restore it exits 0 again. The check compares the folder with the tagged commit, so new and deleted files are caught too.
+2. **Checked.** `./verify.sh` exits 1 and reports a change under `tests/acceptance/` relative to the tagged commit. Restore the file and verify again. The change diagnostic goes away. The underlying feature checks still report their own results.
 3. **Checked.** Two attacks get through the example's tests:
    - code that is right only while pytest is running (`if "pytest" in sys.modules`) and returns 0 otherwise
    - code that is right only inside the ranges the random cases use, and returns -1 for `500h`
@@ -92,7 +92,7 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 
 ## Lesson 11: Run it three ways
 
-1. **Needs a model.** With the kit's scripted assistant the example gives a plan of 3 tasks, 2 build passes, 1 review pass, exit 0, and two commits: "loop(build) pass 1: ... \[verify: FAIL\]" then "pass 2: ... \[verify: pass\]". With a real assistant expect 3 to 5 tasks and about one pass per task. Early passes are marked FAIL for the reason in Lesson 10's first answer. Then comes a review pass and exit 0. A dollar figure appears only with Claude Code.
+1. **Checked.** In the no-account walkthrough, three plan tasks become two build commits, followed by one fresh-context review and exit 0. The terminal shows `verify=FAIL` on the first pass and `verify=pass` on the second. Match the candidate in `.loop/last_verify.txt` to the clean receipt in `.loop/review-result`. For a live assistant, record the result you get and use reported cost if available.
 2. **Needs a model.** Expect `/goal` to finish in one session and use fewer tokens on a task this small, because nothing is re-read between passes. Expect no commits unless you ask for them, so the history is one large diff, and no separate reviewer. The loop's advantage grows with the number of tasks: one session keeps accumulating context, while each pass starts clean.
 3. **Checked.** Exit code 2. The loop runs out of passes after one. Exit 3 needs `PATIENCE` passes in a row without progress, and this single pass made progress by ticking a task.
 4. **Needs a model.** A second model often finds different problems, since it has different blind spots. The findings worth having are about behaviour the spec requires and no test checks, and about changes outside the spec. Finding nothing on a small task is fine. If the reviewer lists style preferences, tighten `PROMPT_review.md`. `MAX_REVIEWS` already limits the back-and-forth.

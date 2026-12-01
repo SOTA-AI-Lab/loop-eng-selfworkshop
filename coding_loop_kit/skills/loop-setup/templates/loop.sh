@@ -7,15 +7,15 @@
 #   ./loop.sh build [N]   work through the plan, one task per pass (default N=10)
 #
 # What the loop does that a prompt cannot:
-#   - runs ./verify.sh itself after every pass; a pass saying "done" counts for nothing
 #   - commits each pass to the current work branch; passes never commit or push
-#   - runs a fresh-context review before it declares success
+#   - verifies the actual committed candidate; a pass saying "done" counts for nothing
+#   - requires a fresh-context review result naming that candidate before success
 #   - stops with a reason you can act on (exit codes below)
 #
 # Exit codes
 #   0  passed (build: approved tests intact, verify passes, no open tasks,
 #              and review passed if enabled)
-#   2  budget exhausted (passes or dollars)
+#   2  budget exhausted (passes, reviews, time or reported spend)
 #   3  no progress for PATIENCE passes
 #   4  stopped by operator (touch .loop/STOP to stop after the current pass)
 #   5  needs approval (a pass wrote its question to .loop/NEEDS_APPROVAL)
@@ -27,12 +27,17 @@
 #   AGENT_CMD         full command for one pass; reads the prompt on stdin (overrides AGENT)
 #   REVIEW_AGENT_CMD  command for the review pass (default: same as AGENT_CMD)
 #   VERIFY_CMD        the loop's own check (default ./verify.sh)
+#   TRUSTED_VERIFY    maintainer-controlled executable outside the checkout (environment only)
+#   TRUSTED_ACCEPTANCE_SHA  full independently approved commit ID (environment only)
 #   PATIENCE          passes allowed without progress (default 3)
-#   MAX_USD           total spend cap; needs an assistant that reports cost (default 20)
+#   MAX_USD           stop launching passes at this reported spend (default 20)
 #   MAX_REVIEWS       review passes per run (default 2; 0 turns review off)
-#   PASS_TIMEOUT      seconds one pass may run, if `timeout` is installed (default 1800)
+#   PASS_TIMEOUT      seconds one assistant pass may run (default 1800)
+#   VERIFY_TIMEOUT    seconds one verifier may run (default 300)
+#   RUN_TIMEOUT       seconds available for the run (default 3600)
 #   ALLOW_MAIN=1      allow running on main or master (not recommended)
 set -uo pipefail
+started=$SECONDS
 
 MODE="${1:-build}"
 case "$MODE" in
@@ -43,24 +48,46 @@ esac
 
 die() { echo "loop: $*" >&2; exit 1; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "run this inside a git repository"
-# shellcheck disable=SC1091
-if [ -f loop.conf ]; then . ./loop.conf; fi
+TRUSTED_VERIFY="${TRUSTED_VERIFY:-}"
+TRUSTED_ACCEPTANCE_SHA="${TRUSTED_ACCEPTANCE_SHA:-}"
+TRUSTED_MODE=0
+if [ -n "$TRUSTED_VERIFY" ] || [ -n "$TRUSTED_ACCEPTANCE_SHA" ]; then
+  TRUSTED_MODE=1
+elif [ -f loop.conf ]; then
+  # shellcheck disable=SC1091
+  . ./loop.conf
+fi
 
 MAX_PASSES="${2:-$DEFAULT_PASSES}"
 PATIENCE="${PATIENCE:-3}"
 MAX_USD="${MAX_USD:-20}"
 MAX_REVIEWS="${MAX_REVIEWS:-2}"
 PASS_TIMEOUT="${PASS_TIMEOUT:-1800}"
+VERIFY_TIMEOUT="${VERIFY_TIMEOUT:-300}"
+RUN_TIMEOUT="${RUN_TIMEOUT:-3600}"
 VERIFY_CMD="${VERIFY_CMD:-./verify.sh}"
 PLAN="IMPLEMENTATION_PLAN.md"
 PROMPT_FILE="PROMPT_${MODE}.md"
 ACCEPTANCE_DIR="tests/acceptance"
 REVIEW_PROMPT="PROMPT_review.md"
+REVIEW_CANDIDATE=".loop/review-candidate"
+REVIEW_RESULT=".loop/review-result"
 REVIEW_ENABLED=0
 if ! [ "$MAX_REVIEWS" -ge 0 ] 2>/dev/null; then
   die "MAX_REVIEWS must be a nonnegative integer"
 fi
-if [ "$MAX_REVIEWS" -gt 0 ] && [ -f "$REVIEW_PROMPT" ]; then REVIEW_ENABLED=1; fi
+for setting in PASS_TIMEOUT VERIFY_TIMEOUT RUN_TIMEOUT; do
+  case "${!setting}" in
+    ''|0*|*[!0-9]*) die "$setting must be a positive integer in seconds" ;;
+  esac
+  [ "${!setting}" -gt 0 ] 2>/dev/null || die "$setting is too large"
+done
+if ! [[ "$MAX_USD" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]]; then
+  die "MAX_USD must be a nonnegative number"
+fi
+if [ "$MAX_REVIEWS" -gt 0 ] && { [ "$TRUSTED_MODE" -eq 1 ] || [ -f "$REVIEW_PROMPT" ]; }; then
+  REVIEW_ENABLED=1
+fi
 
 check_acceptance() {
   local tagged status
@@ -114,11 +141,12 @@ if [ "$MODE" = build ] && [ "${ALLOW_MAIN:-0}" != 1 ]; then
 fi
 
 mkdir -p .loop/logs
-GIT_DIR_PATH="$(git rev-parse --git-dir)"
 if ! git check-ignore -q .loop 2>/dev/null; then
-  mkdir -p "$GIT_DIR_PATH/info" && echo ".loop/" >> "$GIT_DIR_PATH/info/exclude"
+  exclude_file="$(git rev-parse --git-path info/exclude)" || die "could not locate the Git exclude file"
+  mkdir -p "$(dirname "$exclude_file")" && echo ".loop/" >> "$exclude_file" ||
+    die "could not ignore the loop runtime directory"
 fi
-rm -f .loop/STOP .loop/commit_msg.txt
+rm -f .loop/commit_msg.txt
 if [ -e .loop/NEEDS_APPROVAL ]; then
   echo "loop: a previous pass asked for approval:" >&2
   sed 's/^/  /' .loop/NEEDS_APPROVAL >&2
@@ -136,37 +164,114 @@ pass_cost() {  # dollars reported by the assistant for one pass, 0 if not report
   if command -v jq >/dev/null 2>&1; then
     jq -r '.total_cost_usd // 0' "$out" 2>/dev/null || echo 0
   else
-    python3 -c 'import json,sys
+    python3 -I -c 'import json,sys
 try: print(float(json.load(open(sys.argv[1])).get("total_cost_usd") or 0))
 except Exception: print(0)' "$out" 2>/dev/null || echo 0
   fi
 }
 
-TIMEOUT_BIN=""
-for t in timeout gtimeout; do
-  if command -v "$t" >/dev/null 2>&1; then TIMEOUT_BIN="$t"; break; fi
-done
-[ -n "$TIMEOUT_BIN" ] || echo "loop: no 'timeout' command, so passes are not time-limited (macOS: brew install coreutils)"
+command -v python3 >/dev/null 2>&1 || die "python3 is required to bound assistant and verifier commands"
 
-spent=0; pass_status=0; pass_log=""
+run_timed() {  # $1 phase limit in seconds, then command and arguments
+  local limit="$1" remaining=$((RUN_TIMEOUT - (SECONDS - started))) status
+  shift
+  [ "$remaining" -gt 0 ] || return 124
+  if [ "$remaining" -lt "$limit" ]; then limit="$remaining"; fi
+  python3 -I -c '
+import os
+import signal
+import subprocess
+import sys
+
+process = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    status = process.wait(timeout=int(sys.argv[1]))
+except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+    sys.exit(124 if isinstance(error, subprocess.TimeoutExpired) else 130)
+sys.exit(status if status >= 0 else 128 - status)
+' "$limit" "$@"
+  status=$?
+  [ "$status" -ne 130 ] || exit 130
+  return "$status"
+}
+
+check_stop_deadline() {
+  if [ -e .loop/STOP ]; then rm -f .loop/STOP; echo "loop: STOPPED by operator"; exit 4; fi
+  if [ "$((SECONDS - started))" -ge "$RUN_TIMEOUT" ]; then
+    echo "loop: BUDGET EXHAUSTED (${RUN_TIMEOUT}s run deadline)"
+    exit 2
+  fi
+}
+
+check_before_pass() {
+  check_stop_deadline
+  if awk -v s="$spent" -v m="$MAX_USD" 'BEGIN { exit !(s >= m) }'; then
+    echo "loop: BUDGET EXHAUSTED (\$$spent_display of \$$MAX_USD)"
+    exit 2
+  fi
+}
+
+spent=0; spent_display=0.00; pass_status=0; pass_log=""
 run_pass() {  # $1 prompt file, $2 log label, $3 command
   local log status
   log=".loop/logs/$(date +%Y%m%d-%H%M%S)-$2"
-  if [ -n "$TIMEOUT_BIN" ]; then
-    "$TIMEOUT_BIN" "$PASS_TIMEOUT" bash -c "$3" < "$1" > "$log.out" 2> "$log.err"; status=$?
-    [ "$status" -ne 124 ] || echo "loop: pass timed out after ${PASS_TIMEOUT}s"
-  else
-    bash -c "$3" < "$1" > "$log.out" 2> "$log.err"; status=$?
-  fi
+  run_timed "$PASS_TIMEOUT" bash -c "$3" < "$1" > "$log.out" 2> "$log.err"; status=$?
+  [ "$status" -ne 124 ] || echo "loop: pass timed out after ${PASS_TIMEOUT}s or the run deadline"
   [ "$status" -eq 0 ] || echo "loop: assistant exited with code $status (see $log.err)"
   pass_status=$status; pass_log=$log
-  spent=$(awk -v a="$spent" -v b="$(pass_cost "$log.out")" 'BEGIN { printf "%.2f", a + b }')
+  spent=$(awk -v a="$spent" -v b="$(pass_cost "$log.out")" 'BEGIN { printf "%.10g", a + b }')
+  printf -v spent_display '%.2f' "$spent"
 }
 
 checkpoint() {  # commit whatever the pass left in the working tree
   git add -A || return 1
   git diff --cached --quiet && return 0
   git commit -q -m "$1"
+}
+
+check_candidate() {  # require the exact checked commit and clean tracked work
+  local current status
+  current="$(git rev-parse --verify HEAD)" || return 1
+  status="$(git status --porcelain --untracked-files=all)" || return 1
+  if [ "$current" != "$1" ] || [ -n "$status" ]; then
+    echo "FAIL: expected a clean checkout of candidate $1. See git status and git log."
+    return 1
+  fi
+  check_acceptance
+}
+
+verify_candidate() {
+  local candidate="$1" status
+  printf 'candidate %s\n' "$candidate"
+  check_candidate "$candidate" || return 1
+  if [ "$TRUSTED_MODE" -eq 1 ]; then
+    run_timed "$VERIFY_TIMEOUT" "$TRUSTED_VERIFY" "$REPO_ROOT" "$candidate" "$APPROVED_ACCEPTANCE"
+  else
+    run_timed "$VERIFY_TIMEOUT" bash -c "$VERIFY_CMD"
+  fi
+  status=$?
+  if [ "$status" -eq 124 ]; then
+    echo "FAIL: verifier timed out (limit ${VERIFY_TIMEOUT}s, bounded by the run deadline)."
+  fi
+  [ "$status" -eq 0 ] || return "$status"
+  check_candidate "$candidate"
+}
+
+review_added_findings() {  # all plan changes must be new review tasks
+  git diff --no-color --no-ext-diff "$1" -- "$PLAN" | awk '
+    /^@@ / { hunk = 1; next }
+    hunk && /^-/ { invalid = 1 }
+    hunk && /^\+/ {
+      if ($0 ~ /^\+- \[ \] review: [^[:space:]]/) findings++
+      else invalid = 1
+    }
+    END { exit !(findings > 0 && !invalid) }
+  '
 }
 
 stash_review_edits() {
@@ -189,6 +294,31 @@ if [ "$MODE" = build ]; then
   # Resolve the approved commit once. Keep this check independent of VERIFY_CMD.
   APPROVED_ACCEPTANCE="$(git rev-parse -q --verify 'refs/tags/acceptance^{commit}')" ||
     die "missing acceptance tag. Review and commit $ACCEPTANCE_DIR, then run: git tag -f acceptance"
+  if [ "$TRUSTED_MODE" -eq 1 ]; then
+    [ "$TRUSTED_ACCEPTANCE_SHA" = "$APPROVED_ACCEPTANCE" ] || die "the acceptance tag does not match TRUSTED_ACCEPTANCE_SHA"
+    [[ "$TRUSTED_VERIFY" == /* ]] || die "TRUSTED_VERIFY must be an absolute executable path outside the checkout"
+    REPO_ROOT="$(git rev-parse --show-toplevel)" || die "could not resolve checkout root"
+    REPO_ROOT="$(cd "$REPO_ROOT" && pwd -P)" || die "could not canonicalize checkout root"
+    TRUSTED_VERIFY="$(python3 -I -c '
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1]).resolve(strict=True)
+if any(parent.samefile(sys.argv[2]) for parent in path.parents):
+    sys.exit("TRUSTED_VERIFY must be outside the checkout")
+print(path)
+' "$TRUSTED_VERIFY" "$REPO_ROOT")" ||
+      die "could not resolve TRUSTED_VERIFY"
+    [ -f "$TRUSTED_VERIFY" ] && [ -x "$TRUSTED_VERIFY" ] || die "TRUSTED_VERIFY is not executable"
+    echo "loop: using trusted verifier $TRUSTED_VERIFY for approved tests at $APPROVED_ACCEPTANCE"
+    if [ "$REVIEW_ENABLED" -eq 1 ]; then
+      # Capture the approved blob before any agent can edit the checkout.
+      TRUSTED_REVIEW_TEXT="$(GIT_NO_REPLACE_OBJECTS=1 git cat-file blob "$APPROVED_ACCEPTANCE:$REVIEW_PROMPT" 2>/dev/null)" ||
+        die "trusted review requires $REVIEW_PROMPT at the approved commit"
+      [[ "$TRUSTED_REVIEW_TEXT" =~ [^[:space:]] ]] || die "the approved $REVIEW_PROMPT is empty"
+      readonly TRUSTED_REVIEW_TEXT
+    fi
+  fi
   readonly APPROVED_ACCEPTANCE
   if ! git ls-tree -r "$APPROVED_ACCEPTANCE" -- "$ACCEPTANCE_DIR" |
     awk '/^100[0-9]+ blob / && !/\/\.(gitkeep|gitignore)"?$/ { found=1 } END { exit !found }'; then
@@ -205,69 +335,98 @@ fi
 
 best=-1; stale=0; reviews=0
 for ((pass = 1; pass <= MAX_PASSES; pass++)); do
-  echo "loop: pass $pass/$MAX_PASSES ($MODE)"
   [ "$pass" -ne 1 ] || tree_before="$(git status --porcelain | cksum)"
+  check_before_pass
+  echo "loop: pass $pass/$MAX_PASSES ($MODE)"
   run_pass "$PROMPT_FILE" "$MODE-$pass" "$AGENT_CMD"
   if [ "$pass" -eq 1 ] && [ "$pass_status" -ne 0 ] && [ "$pass_status" -ne 124 ] \
-     && [ "$(git status --porcelain | cksum)" = "$tree_before" ]; then
+     && [ ! -e .loop/NEEDS_APPROVAL ] && [ "$(git status --porcelain | cksum)" = "$tree_before" ]; then
     { tail -n 3 "$pass_log.err"; tail -n 3 "$pass_log.out"; } 2>/dev/null | sed 's/^/  /' >&2
     die "the assistant failed before doing any work. Run its command by hand to check that it is installed, logged in and accepts these flags."
   fi
 
   if [ "$MODE" = plan ]; then
+    if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
+    check_stop_deadline
     open=$(count_tasks ' ')
-    echo "loop: plan has $open open tasks, spent \$$spent"
+    echo "loop: plan has $open open tasks, spent \$$spent_display"
     if [ "$open" -gt 0 ]; then
       echo "loop: PLANNED. Read $PLAN, edit it if needed, then approve it:"
       echo "      git add $PLAN && git commit -m \"Approve plan\""
       exit 0
     fi
   else
-    # The loop's own check. The pass saying "Complete" counts for nothing.
-    if { check_acceptance && bash -c "$VERIFY_CMD" && check_acceptance; } > .loop/last_verify.txt 2>&1; then
-      ok=1
-    else
-      ok=0
-    fi
+    # Verify the checkpoint after Git hooks have run, before reviewing that SHA.
     msg="$(head -n 1 .loop/commit_msg.txt 2>/dev/null || true)"; rm -f .loop/commit_msg.txt
-    checkpoint "loop(build) pass $pass: ${msg:-no summary} [verify: $([ "$ok" -eq 1 ] && echo pass || echo FAIL)]" ||
-      die "could not commit the build pass"
+    checkpoint "loop(build) pass $pass: ${msg:-no summary}" || die "could not commit the build pass"
+    if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
+    check_stop_deadline
+    candidate="$(git rev-parse --verify HEAD)" || die "could not read the committed candidate"
+    verify_candidate "$candidate" > .loop/last_verify.txt 2>&1
+    verify_status=$?
+    if [ "$verify_status" -eq 124 ]; then
+      echo "loop: BUDGET EXHAUSTED (verification timed out); read .loop/last_verify.txt"
+      exit 2
+    fi
+    if [ "$verify_status" -eq 0 ]; then ok=1; else ok=0; fi
     done_n=$(count_tasks xX); open=$(count_tasks ' ')
-    echo "loop: verify=$([ "$ok" -eq 1 ] && echo pass || echo FAIL) done=$done_n open=$open spent=\$$spent"
+    echo "loop: verify=$([ "$ok" -eq 1 ] && echo pass || echo FAIL) done=$done_n open=$open spent=\$$spent_display"
 
     if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
+    check_stop_deadline
 
     if [ "$ok" -eq 1 ] && [ "$open" -eq 0 ]; then
       # Review with fresh context before declaring success. The reviewer may only add tasks.
       if [ "$REVIEW_ENABLED" -eq 1 ]; then
+        check_before_pass
         if [ "$reviews" -ge "$MAX_REVIEWS" ]; then
           echo "loop: BUDGET EXHAUSTED ($MAX_REVIEWS reviews); another review is required"
           exit 2
         fi
-        if [ ! -f "$REVIEW_PROMPT" ]; then
+        if [ "$TRUSTED_MODE" -eq 0 ] && [ ! -f "$REVIEW_PROMPT" ]; then
           echo "loop: REVIEW FAILED: $REVIEW_PROMPT is missing" >&2
           exit 6
         fi
         reviews=$((reviews + 1))
         echo "loop: review $reviews/$MAX_REVIEWS (fresh context)"
-        git diff "$APPROVED_ACCEPTANCE" HEAD > .loop/review.diff || die "could not prepare the review diff"
-        run_pass "$REVIEW_PROMPT" "review-$reviews" "$REVIEW_AGENT_CMD"
-        if [ "$pass_status" -ne 0 ] || [ ! -f "$PLAN" ]; then
+        git diff "$APPROVED_ACCEPTANCE" "$candidate" > .loop/review.diff || die "could not prepare the review diff"
+        printf '%s\n' "$candidate" > "$REVIEW_CANDIDATE" || die "could not write the review candidate"
+        rm -f "$REVIEW_RESULT" || die "could not clear the previous review result"
+        check_before_pass
+        if [ "$TRUSTED_MODE" -eq 1 ]; then
+          run_pass <(printf '%s\n' "$TRUSTED_REVIEW_TEXT") "review-$reviews" "$REVIEW_AGENT_CMD"
+        else
+          run_pass "$REVIEW_PROMPT" "review-$reviews" "$REVIEW_AGENT_CMD"
+        fi
+        review_status=""
+        if [ "$pass_status" -eq 0 ] && [ -f "$REVIEW_RESULT" ] && [ ! -L "$REVIEW_RESULT" ] &&
+           [ "$(git rev-parse --verify HEAD)" = "$candidate" ] && [ -f "$PLAN" ]; then
+          if printf 'clean %s\n' "$candidate" | cmp -s - "$REVIEW_RESULT" && git diff --quiet "$candidate" -- "$PLAN"; then
+            review_status=clean
+          elif printf 'findings %s\n' "$candidate" | cmp -s - "$REVIEW_RESULT" && review_added_findings "$candidate"; then
+            review_status=findings
+          fi
+        fi
+        if [ -z "$review_status" ] || [ -e .loop/NEEDS_APPROVAL ]; then
           stash_review_edits || die "could not set aside failed reviewer edits"
           if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
-          echo "loop: REVIEW FAILED: see $pass_log.err and $pass_log.out" >&2
+          echo "loop: REVIEW FAILED: missing or invalid review result for $candidate; see $pass_log.err and $pass_log.out" >&2
           exit 6
         fi
-        if ! git diff --quiet HEAD -- "$PLAN"; then
+        if [ "$review_status" = findings ]; then
           git commit -q -m "loop(review) $reviews: findings" -- "$PLAN" || die "could not commit review findings"
         fi
         stash_review_edits || die "could not set aside reviewer edits"
         if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
         open=$(count_tasks ' ')
-        [ "$open" -eq 0 ] || echo "loop: review added $open task(s), spent \$$spent"
+        if [ "$review_status" = findings ]; then
+          [ "$open" -gt 0 ] || die "review findings were not retained in the committed plan"
+          echo "loop: review added $open task(s), spent \$$spent_display"
+        fi
       fi
       if [ "$open" -eq 0 ]; then
-        check_acceptance >> .loop/last_verify.txt 2>&1 || die "approved acceptance tests failed the final check. Read .loop/last_verify.txt"
+        check_stop_deadline
+        check_candidate "$candidate" >> .loop/last_verify.txt 2>&1 || die "verified candidate failed the final check. Read .loop/last_verify.txt"
         echo "loop: PASSED"
         exit 0
       fi
@@ -281,10 +440,7 @@ for ((pass = 1; pass <= MAX_PASSES; pass++)); do
     fi
   fi
 
-  if awk -v s="$spent" -v m="$MAX_USD" 'BEGIN { exit !(s >= m) }'; then
-    echo "loop: BUDGET EXHAUSTED (\$$spent of \$$MAX_USD)"; exit 2
-  fi
-  if [ -e .loop/STOP ]; then rm -f .loop/STOP; echo "loop: STOPPED by operator"; exit 4; fi
+  check_before_pass
 done
 echo "loop: BUDGET EXHAUSTED ($MAX_PASSES passes)"
 exit 2

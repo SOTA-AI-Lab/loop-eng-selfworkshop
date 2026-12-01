@@ -3,6 +3,13 @@
 The spec (specs/duration.md) and acceptance tests (tests/acceptance/) are written.
 duration.py does not exist yet; the loop builds it. Needs python3 and pytest.
 
+Run the commands below from the workshop root to copy the example into a
+disposable repository. For the scripted version, see the
+[no-account walkthrough](../../README.md#no-account-walkthrough).
+
+    duration_demo="$(mktemp -d)"
+    cp -R coding_loop_kit/example/. "$duration_demo/"
+    cd "$duration_demo"
     git init && git add -A && git commit -m "Spec and acceptance tests"
     git tag -f acceptance          # lock the acceptance tests
     ./verify.sh                    # fails: nothing is built yet

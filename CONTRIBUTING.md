@@ -24,12 +24,12 @@ Run all four test suites from the repository root. None of them calls a model.
 
     python3 -m pytest -q                         # 7 passed
     python3 -m pytest -q answers/                # 8 passed
-    bash coding_loop_kit/tests/test_loop.sh      # 32 passed, 0 failed
-    bash coding_loop_kit/tests/test_tools.sh     # 11 passed, 0 failed
+    bash coding_loop_kit/tests/test_loop.sh      # 47 passed, 0 failed
+    bash coding_loop_kit/tests/test_tools.sh     # 15 passed, 0 failed
 
 If you change what the loop does, add a test for it in
-`coding_loop_kit/tests/test_loop.sh`. `tests/fake_agent.sh` plays the
-assistant: add a new behaviour there when you need one.
+`coding_loop_kit/tests/test_loop.sh`. `coding_loop_kit/tests/fake_agent.sh`
+plays the assistant. Add a new behaviour there when you need one.
 
 ## Adding a preset for another assistant
 
@@ -45,7 +45,7 @@ Then:
 
 1. Copy the changed `loop.sh` to `coding_loop_kit/example/loop.sh`. The two
    files must stay identical.
-2. Add a stub-binary test next to the existing three in `tests/test_loop.sh`.
+2. Add a stub-binary test next to the existing three in `coding_loop_kit/tests/test_loop.sh`.
 3. Add a row to the "Assistants" table in `coding_loop_kit/README.md`, with a
    link to the tool's documentation for the flags you used.
 4. Say in the pull request whether you ran it for real, and on which system.
@@ -64,8 +64,9 @@ Then:
 
 ## Reporting a problem
 
-Include your operating system, the output of `bash check_setup.sh`, the
-command you ran and the last lines it printed. Files in `.loop/logs/` help,
+Include your operating system, the output of `bash check_setup.sh` (add
+`--scripted` for the no-account walkthrough), the command you ran and the
+last lines it printed. Files in `.loop/logs/` help,
 but they can contain your code and prompts: remove anything private first.
 Never post API keys or tokens.
 

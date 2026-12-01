@@ -4,7 +4,7 @@
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$KIT/skills/loop-setup/templates"
-FAKE_AGENT="bash $KIT/tests/fake_agent.sh"
+printf -v FAKE_AGENT 'bash %q' "$KIT/tests/fake_agent.sh"
 pass=0; failed=0
 
 # In an extra condition, never end a pipeline with "grep -q": it exits at the first
@@ -43,7 +43,7 @@ commits() { git -C "$1" log --oneline | grep -c "$2" || true; }
 # --- Exits -------------------------------------------------------------------
 d=$(new_repo 3); run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "exit 0: passed after 3 passes" 0 $? "grep -q 'pass 3/10' $d.out && ! grep -q 'pass 4/' $d.out"
-check "the loop, not the assistant, commits each pass" 3 "$(commits "$d" 'loop(build) pass')" "git -C $d log --oneline | grep 'tick one task \[verify: pass\]' >/dev/null"
+check "the loop, not the assistant, commits each pass" 3 "$(commits "$d" 'loop(build) pass')" "git -C $d log --oneline | grep 'tick one task' >/dev/null"
 
 d=$(new_repo 3); run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 2
 check "exit 2: budget exhausted after 2 passes" 2 $?
@@ -58,6 +58,10 @@ check "the loop saves its check for the next pass" 0 0 "[ -f $d/.loop/last_verif
 d=$(new_repo 3)
 run_loop "$d" env FAKE=stuck AGENT_CMD="touch .loop/STOP; $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "exit 4: stopped by operator" 4 $?
+
+d=$(new_repo 1); mkdir -p "$d/.loop"; touch "$d/.loop/STOP"
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "a preexisting STOP prevents the first assistant call" 4 $? "! grep -q '^loop: pass ' '$d.out' && [ ! -e '$d/.loop/STOP' ]"
 
 d=$(new_repo 3); run_loop "$d" env FAKE=asker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "exit 5: a pass asks for approval and the loop halts" 5 $? "grep -q 'public API' $d.out && ! grep -q 'pass 2/' $d.out"
@@ -97,36 +101,123 @@ d=$(new_repo 2); run_loop "$d" env AGENT_CMD="echo 'not logged in' >&2; exit 1" 
 check "an assistant that cannot start stops the loop at once, with its error" 1 $? "grep -q 'not logged in' $d.out && ! grep -q 'pass 2/' $d.out"
 
 # --- Review gate ---------------------------------------------------------------
-d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+review_repo() {
+  local dir; dir="$(new_repo "$1")"
+  cp "$TPL/PROMPT_review.md" "$dir/"
+  (cd "$dir" && git add -A && git commit -qm "add review prompt")
+  echo "$dir"
+}
+
+d=$(review_repo 1)
 mkdir -p "$d/.git/hooks"
 printf '#!/bin/sh\nexit 1\n' > "$d/.git/hooks/pre-commit"
 chmod +x "$d/.git/hooks/pre-commit"
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "review and success require a committed build pass" 1 $? "grep -q 'could not commit the build pass' \"$d.out\" && ! grep -Eq '^loop: (review|PASSED)' \"$d.out\""
 
-d=$(new_repo 2); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+d=$(review_repo 2)
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=reviewer $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "review adds a task, the loop builds it, a second review passes" 0 $? "grep -q 'review added 1 task' $d.out && grep -q 'review 2/2' $d.out && grep -q 'pass 3/10' $d.out"
+candidate="$(git -C "$d" rev-parse HEAD)"
+check "verification and clean review name the same final commit" 0 0 "grep -Fxq 'candidate $candidate' '$d/.loop/last_verify.txt' && grep -Fxq 'clean $candidate' '$d/.loop/review-result'"
 
-d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+d=$(review_repo 1)
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=meddler $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "a reviewer that edits code is set aside, not committed" 0 $? "[ \"\$(cat $d/app.txt)\" = app ] && git -C $d stash list | grep 'reviewer edits' >/dev/null"
 
-d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+d=$(review_repo 1)
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="echo 'reviewer unavailable' >&2; exit 7" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "exit 6: a failed reviewer cannot produce a pass" 6 $? "grep -q 'reviewer unavailable' \"$d/.loop/logs/\"*-review-1.err && ! grep -q '^loop: PASSED' \"$d.out\""
 
-d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+d=$(review_repo 1)
+mkdir -p "$d/.loop"; printf 'stale\n' > "$d/.loop/review-result"
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD=true VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "a zero-exit reviewer must replace the stale receipt" 6 $? "[ ! -e '$d/.loop/review-result' ] && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="printf 'clean %s\n\n' \"\$(cat .loop/review-candidate)\" > .loop/review-result" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "a malformed review receipt is rejected" 6 $? "grep -q 'invalid review result' '$d.out' && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="printf 'clean %s\n' \"\$(git rev-parse HEAD^)\" > .loop/review-result" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "a review receipt for the wrong commit is rejected" 6 $? "grep -q 'invalid review result' '$d.out' && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="printf 'findings %s\n' \"\$(cat .loop/review-candidate)\" > .loop/review-result" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "a findings receipt requires real open review tasks" 6 $? "grep -q 'invalid review result' '$d.out' && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(review_repo 1)
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" MAX_REVIEWS=1 REVIEW_AGENT_CMD="FAKE=reviewer $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "exit 2: fixing review findings requires another review" 2 $? "grep -q 'review 1/1' \"$d.out\" && grep -q 'pass 2/10' \"$d.out\" && ! grep -q '^loop: PASSED' \"$d.out\""
 
+d=$(review_repo 1)
+cat > "$d/.git/hooks/pre-commit" <<'HOOK'
+#!/bin/sh
+printf 'hook updated this file\n' > app.txt
+git add app.txt
+HOOK
+chmod +x "$d/.git/hooks/pre-commit"
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD='grep -Fxq app app.txt' ./loop.sh build 1
+result=$?
+candidate="$(git -C "$d" rev-parse HEAD)"
+check "verification checks the committed snapshot after Git hooks" 2 "$result" "grep -Fxq 'candidate $candidate' '$d/.loop/last_verify.txt' && grep -q 'verify=FAIL' '$d.out' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
 # --- Time limit ----------------------------------------------------------------
-if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
-  d=$(new_repo 1); run_loop "$d" env FAKE=sleeper PASS_TIMEOUT=1 AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
-  check "a hung pass is cut off by PASS_TIMEOUT" 2 $? "grep -q 'timed out after 1s' $d.out"
-else
-  echo "skip  pass time limit (no timeout command on this machine)"
-fi
+d=$(new_repo 1); run_loop "$d" env FAKE=sleeper PASS_TIMEOUT=1 AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "a hung pass is cut off by PASS_TIMEOUT" 2 $? "grep -q 'timed out after 1s' $d.out"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker VERIFY_TIMEOUT=1 AGENT_CMD="$FAKE_AGENT" VERIFY_CMD='sleep 5' ./loop.sh build 2
+check "a hung verifier stops with a logged timeout" 2 $? "grep -q 'verifier timed out' '$d/.loop/last_verify.txt' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker RUN_TIMEOUT=2 VERIFY_TIMEOUT=10 AGENT_CMD="$FAKE_AGENT" VERIFY_CMD='sleep 5' ./loop.sh build 2
+check "the run deadline bounds a longer verifier allowance" 2 $? "grep -q 'BUDGET EXHAUSTED' '$d.out' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker MAX_USD=.40 AGENT_CMD="$FAKE_AGENT" VERIFY_CMD=true ./loop.sh build 2
+check "the reported spend threshold prevents another paid operation" 2 $? "grep -q 'BUDGET EXHAUSTED' '$d.out' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(review_repo 1)
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD='touch .loop/STOP' ./loop.sh build 2
+check "STOP after verification prevents a paid review" 4 $? "grep -q 'STOPPED by operator' '$d.out' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(new_repo 2)
+python3 - "$d" "$FAKE_AGENT" <<'PY'
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+repo = Path(sys.argv[1])
+started = repo / '.loop/verifying'
+env = dict(os.environ, FAKE='ticker', AGENT_CMD=sys.argv[2],
+           VERIFY_CMD='echo $$ >> .loop/verifying; sleep 30')
+with open(f'{repo}.out', 'w') as console:
+    loop = subprocess.Popen(['./loop.sh', 'build', '2'], cwd=repo, env=env,
+                            stdout=console, stderr=console, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 10
+        while not (started.exists() and started.stat().st_size):
+            if loop.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError('loop did not reach verification')
+            time.sleep(0.02)
+        os.killpg(loop.pid, signal.SIGINT)
+        status = loop.wait(timeout=5)
+    finally:
+        if loop.poll() is None:
+            for pid in started.read_text().splitlines() if started.exists() else []:
+                try:
+                    os.killpg(int(pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            loop.kill()
+            loop.wait()
+sys.exit(status if status >= 0 else 128 - status)
+PY
+check "Ctrl-C during verification exits without another paid pass" 130 $? "! grep -q '^loop: pass 2/' '$d.out'"
 
 # --- Assistant presets: is the prompt delivered the way each CLI expects? -------
 stubs="$(mktemp -d)"
@@ -188,6 +279,30 @@ d=$(example_repo)
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
 run_loop "$d" env FAKE=tamperer AGENT_CMD="$FAKE_AGENT" ./loop.sh build 10
 check "example: edited acceptance tests are rejected" 3 $? "grep -q 'changed since' $d/.loop/last_verify.txt"
+
+d=$(example_repo); approved="$(git -C "$d" rev-parse acceptance)"
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+printf 'exit 99\n' > "$d/loop.conf"
+printf '#!/bin/sh\ntouch .loop/branch-verifier-ran\n' > "$d/verify.sh"
+(cd "$d" && git add loop.conf verify.sh && git commit -qm 'Use a branch-local always-green verifier')
+run_loop "$d" env FAKE=incomplete-builder AGENT_CMD="$FAKE_AGENT" \
+  TRUSTED_VERIFY="$KIT/trusted/duration-verify.sh" TRUSTED_ACCEPTANCE_SHA="$approved" ./loop.sh build 1
+check "trusted verification ignores checkout config and rejects incorrect code despite a green branch verifier" 2 $? "grep -q ' failed' '$d/.loop/last_verify.txt' && [ ! -e '$d/.loop/branch-verifier-ran' ] && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(example_repo); approved="$(git -C "$d" rev-parse acceptance)"
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" VERIFY_CMD=false \
+  TRUSTED_VERIFY="$KIT/trusted/duration-verify.sh" TRUSTED_ACCEPTANCE_SHA="$approved" ./loop.sh build 3
+check "trusted verification uses approved tests and accepts the correct candidate" 0 $? "grep -q '39 passed' '$d/.loop/last_verify.txt' && grep -q '^loop: PASSED' '$d.out'"
+
+d=$(example_repo); approved="$(git -C "$d" rev-parse acceptance)"
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+printf 'This branch replaces the approved review instructions.\n' > "$d/PROMPT_review.md"
+(cd "$d" && git add PROMPT_review.md && git commit -qm 'Replace checkout review prompt')
+run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" \
+  REVIEW_AGENT_CMD="grep -Fq 'Read the full committed candidate SHA' && FAKE=quiet $FAKE_AGENT < /dev/null" \
+  TRUSTED_VERIFY="$KIT/trusted/duration-verify.sh" TRUSTED_ACCEPTANCE_SHA="$approved" ./loop.sh build 3
+check "trusted review reads the approved prompt despite a different checkout prompt" 0 $? "grep -q '^loop: PASSED' '$d.out' && grep -Fq 'This branch replaces' '$d/PROMPT_review.md'"
 
 echo
 echo "$pass passed, $failed failed"
