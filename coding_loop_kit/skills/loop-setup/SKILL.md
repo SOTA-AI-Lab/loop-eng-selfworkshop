@@ -25,9 +25,9 @@ The template files are in the `templates/` folder next to this SKILL.md.
      from step 2, fastest first, each as `run <command>`.
    - AGENTS.md: the commands and the layout. Keep it under 40 lines.
    - loop.conf: set AGENT to the assistant the engineer uses (claude, codex or cursor).
-     Set LOCKED_PATHS to the configuration files the checks in verify.sh depend on
-     (for example `pytest.ini conftest.py`, `package.json` or `Makefile`), so that a
-     pass cannot change what the checks mean. If the project already keeps its
+     LOCKED_PATHS ships with the usual pytest and JavaScript test settings. Add the
+     other configuration files the checks in verify.sh depend on (for example
+     `package.json` or `Makefile`), so that a pass cannot change what the checks mean. If the project already keeps its
      acceptance tests in another folder, set ACCEPTANCE_DIR to it and use that
      name in AGENTS.md and PROMPT_build.md in place of tests/acceptance/.
    - loop.sh, Claude Code only: if a pass needs a shell command other than

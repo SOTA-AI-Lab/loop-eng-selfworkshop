@@ -7,7 +7,7 @@ lists the information needed for new reports.
 
 ## Scripted paths
 
-The automated matrix runs 118 tests on Linux and macOS, plus the
+The automated matrix runs 120 tests on Linux and macOS, plus the
 [structured-skill walkthrough](../coding_loop_kit/skill_example/README.md)
 and the [Node walkthrough](../coding_loop_kit/node_example/README.md).
 The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
@@ -29,7 +29,7 @@ workshop fixtures.
 | --- | --- | --- |
 | Claude Code 2.1.333 | macOS arm64, Bash 3.2, Python 3.12, `claude-sonnet-5-5` | The duration preset completed planning, one build pass, and a clean review of the verified commit. All 39 acceptance checks passed and the loop exited 0. |
 | Codex CLI 0.169.1 | macOS arm64, Bash 3.2, Python 3.12, `gpt-6.2-sol` | The duration preset completed planning and reached 39 passing acceptance tests. Live review hit its deadline while the provider returned HTTP 429, and the loop exited 6. All four repo-local Codex skills were exercised separately. |
-| Cursor CLI | Pending authenticated smoke test | The preset has scripted CLI argument coverage only. It calls `cursor-agent`, falls back to `agent`, and refuses an `agent` command whose version line names another tool, because Grok Build installs a command with the same name. |
+| Cursor CLI | Maintainer's Mac, 1 December 2026 | Run against the real CLI with `live_check.sh`, as reported by the maintainer. No record was kept, so the version and the result fields are not listed here. The preset calls `cursor-agent`, falls back to `agent`, and refuses an `agent` command whose version line names another tool, because Grok Build installs a command with the same name. |
 
 The Claude Code check used the [duration fixture](../coding_loop_kit/example/README.md)
 with `AGENT=claude`, `MAX_USD=4`, `PASS_TIMEOUT=100`, `VERIFY_TIMEOUT=30`,
@@ -49,6 +49,16 @@ with a real provider and a disposable public example.
 
 Two bounded retries used the same candidate. Both confirmed all 39 checks,
 and both returned exit 6 when review reached its deadline without a receipt.
+
+### Maintainer reruns with the live check
+
+Later on 1 December 2026 the maintainer ran `coding_loop_kit/live_check.sh`
+with `claude`, `codex` and `cursor` on a Mac. Those runs came after the lock,
+the clean-checkout rule and `cursor-agent` detection were in place. The
+maintainer reported all three as done. The printed records were not kept, so
+versions, spend and review receipts are not listed. The script now saves each
+record to a file, and a record pasted into a run report replaces this
+paragraph.
 
 ### Codex skills
 
@@ -82,19 +92,22 @@ ALLOW_FORCE=1 bash coding_loop_kit/live_check.sh cursor   # in a container or VM
 ```
 
 Each run prints its record and saves it as `live-check-<assistant>-<time>.md`
-in the folder it was started from. The script itself is tested with a stub in
-place of the assistant. Its first
-run against each real CLI is still to come, like the runs it records.
+in the folder it was started from. The script's own tests use a stub in place
+of the assistant. The maintainer has run it against all three real CLIs; see
+"Maintainer reruns with the live check" above.
 
-## Not yet covered by a live run
+## Not yet covered by a recorded live run
 
-The live checks above ran before four changes to the runner: the lock on
-`verify.sh`, `loop.sh`, `loop.conf` and the review prompt, the rule that a
-check must leave the checkout clean, Cursor detection by `cursor-agent`, and
-the `ACCEPTANCE_DIR` setting. Scripted tests cover all four. The Lesson 7
-script has tests of its own tools against a stand-in for the `deepagents`
-package, and has not been run against the real package or a model. A live
-run with each assistant should confirm
-that a real pass and a real reviewer still finish under the lock: the reviewer
-writes `.loop/review-result` and may add tasks to the plan, and neither file
-is locked.
+The recorded checks in the table ran before five changes to the runner: the
+lock on `verify.sh`, `loop.sh`, `loop.conf` and the review prompt, the rule
+that a check must leave the checkout clean, Cursor detection by
+`cursor-agent`, the `ACCEPTANCE_DIR` setting, and the default list in
+`LOCKED_PATHS`. Scripted tests cover all five. The maintainer reruns came
+after the first three and left no record. A recorded run should confirm that
+a real pass and a real reviewer finish under the lock: the reviewer writes
+`.loop/review-result` and may add tasks to the plan, and neither file is
+locked.
+
+The Lesson 7 script is optional. It has tests of its own tools against a
+stand-in for the `deepagents` package, and has not been run against the real
+package or a model.

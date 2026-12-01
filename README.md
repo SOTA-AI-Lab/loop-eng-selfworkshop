@@ -102,8 +102,8 @@ installs all of them.
 ```bash
 git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
 cd loop_workshop
-bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 65 passed, 0 failed
-bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 34 passed, 0 failed
+bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 66 passed, 0 failed
+bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 35 passed, 0 failed
 
 cd /path/to/your/repository
 bash /path/to/loop_workshop/check_setup.sh                    # checks the live assistant setup from this project
@@ -150,9 +150,14 @@ Each rung is useful without the next. You can stop at any rung.
 | `answers/` | Worked code for the Part 1 exercises, with tests | no |
 | `coding_loop_kit/` | Part 2: The Agent Loop prompt, four skills, `loop.sh`, `verify.sh`, the prompts, a Python and a Node example project, and tests. See [its README](coding_loop_kit/README.md) | to run the loop |
 
+The lessons use one Python project, so that every exercise answer could be
+checked by running it. The loop itself is not tied to Python, as the Node
+example shows. A second language carried through the lessons is planned:
+see [Future work](docs/workbook.md#future-work).
+
 ## What has been tested, and what has not
 
-Tested without a model: 118 automated tests and two scripted walkthroughs.
+Tested without a model: 120 automated tests and two scripted walkthroughs.
 GitHub Actions runs them on Linux for every push and pull request. A second
 workflow runs them on macOS (bash 3.2). It is separate because hosted Mac
 runners are not always available, and a missing runner should not hide the
@@ -161,8 +166,8 @@ state of the code.
 ```bash
 python3 -m pytest -q                         # 11 passed: the Part 1 loop and the Lesson 7 script's own logic
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
-bash coding_loop_kit/tests/test_loop.sh      # 65 passed: loop.sh, the file lock, verifier, presets, installer, example
-bash coding_loop_kit/tests/test_tools.sh     # 34 passed: setup check, harness check, installer, and the live check with a stub
+bash coding_loop_kit/tests/test_loop.sh      # 66 passed: loop.sh, the file lock, verifier, presets, installer, example
+bash coding_loop_kit/tests/test_tools.sh     # 35 passed: setup check, harness check, installer, and the live check with a stub
 bash coding_loop_kit/skill_example/run.sh    # scripted Markdown skill walkthrough
 bash coding_loop_kit/node_example/run.sh     # scripted walkthrough on a Node project
 ```

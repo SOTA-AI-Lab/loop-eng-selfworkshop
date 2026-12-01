@@ -63,15 +63,30 @@ conf_value() {  # name of a setting in loop.conf, written as NAME="${NAME:-value
 acc="${ACCEPTANCE_DIR:-$(conf_value ACCEPTANCE_DIR)}"
 acc="${acc:-tests/acceptance}"; acc="${acc%/}"
 locked="${LOCKED_PATHS:-$(conf_value LOCKED_PATHS)}"
+present=""   # the locked names that exist here; the others only stop a pass from creating them
+set -f
+for locked_path in $locked; do
+  case "$locked_path" in
+    :*) present="$present $locked_path" ;;
+    *) [ ! -e "$locked_path" ] || present="$present $locked_path" ;;
+  esac
+done
+set +f
+present="${present# }"
 tests=0
 if [ -d "$acc" ]; then tests=$(find "$acc" -type f ! -name .gitkeep ! -path '*/__pycache__/*' | wc -l | tr -d ' '); fi
 noun=files; [ "$tests" -ne 1 ] || noun=file
 tagged=0; git rev-parse -q --verify refs/tags/acceptance >/dev/null 2>&1 && tagged=1
 if [ "$tests" -gt 0 ] && [ "$tagged" -eq 1 ]; then
-  rung 3 "Locked acceptance tests" 1 "$acc/ ($tests $noun), tag: acceptance${locked:+, also locked: $locked}" "" ""
-  if [ -z "$locked" ] && grep -q LOCKED_PATHS loop.sh 2>/dev/null; then
-    echo "         note: the tag locks these tests and the loop's own files, nothing else. Name the files"
-    echo "         your check depends on (test settings, package.json) in LOCKED_PATHS in loop.conf. Lesson 9."
+  rung 3 "Locked acceptance tests" 1 "$acc/ ($tests $noun), tag: acceptance${present:+, also locked: $present}" "" ""
+  if grep -q LOCKED_PATHS loop.sh 2>/dev/null; then
+    if [ -z "$locked" ]; then
+      echo "         note: the tag locks these tests and the loop's own files, nothing else. Name the files"
+      echo "         your check depends on (test settings, package.json) in LOCKED_PATHS in loop.conf. Lesson 9."
+    elif [ -z "$present" ]; then
+      echo "         note: LOCKED_PATHS names no file that exists here, so it only stops a pass from creating"
+      echo "         them. Add the files your check depends on (package.json, a Makefile) in loop.conf. Lesson 9."
+    fi
   fi
 elif [ "$tests" -gt 0 ]; then
   rung 3 "Locked acceptance tests" 0 "tests exist but are not locked" \

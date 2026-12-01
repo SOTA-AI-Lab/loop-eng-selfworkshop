@@ -324,19 +324,24 @@ git -C "$d" tag -f acceptance >/dev/null
 run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 3
 check "moving the tag approves the change: the looser settings now apply" 0 $? "grep -q '^loop: PASSED' '$d.out' && ! grep -q 'loop: review ' '$d.out'"
 
-# What the lock covers by default, and how LOCKED_PATHS extends it to the files a check depends on.
+# What the lock covers as shipped, what it does not, and how LOCKED_PATHS extends it.
 d=$(example_repo)
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
 run_loop "$d" env FAKE=config-cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 2
-check "known limit: a pass that adds a conftest.py to skip the tests passes the default loop" 0 $? "grep -q '39 skipped' '$d/.loop/last_verify.txt' && grep -q '^loop: PASSED' '$d.out'"
+check "as shipped, the lock stops a pass that adds a conftest.py to skip the tests" 2 $? "grep -q 'locked files changed.*conftest.py' '$d/.loop/last_verify.txt' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(example_repo)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env LOCKED_PATHS=off FAKE=config-cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 2
+check "known limit: the lock covers only the names it is given (the same pass passes with LOCKED_PATHS=off)" 0 $? "grep -q '39 skipped' '$d/.loop/last_verify.txt' && grep -q '^loop: PASSED' '$d.out'"
 
 d=$(mktemp -d); cp -R "$KIT/example/." "$d/"
-printf 'LOCKED_PATHS="conftest.py pytest.ini"\n' >> "$d/loop.conf"
+printf 'LOCKED_PATHS="conftest.py"\n' >> "$d/loop.conf"
 (cd "$d" && git init -q && git config user.email t@example.com && git config user.name tester \
    && git add -A && git commit -qm "spec, tests and settings" && git tag -f acceptance >/dev/null && git checkout -q -b loop/duration)
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
 run_loop "$d" env FAKE=config-cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 2
-check "LOCKED_PATHS extends the lock to the files a check depends on" 2 $? "grep -q 'locked files changed.*conftest.py' '$d/.loop/last_verify.txt' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+check "a LOCKED_PATHS line you write in loop.conf replaces the shipped list and is enforced" 2 $? "grep -q 'locked files changed.*conftest.py' '$d/.loop/last_verify.txt' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
 
 d=$(example_repo); approved="$(git -C "$d" rev-parse acceptance)"
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"

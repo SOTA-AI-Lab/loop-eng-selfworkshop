@@ -20,7 +20,7 @@ paths tested with real assistants.
 | [node_example/](node_example/README.md) | A Node project and a scripted walkthrough: the same loop with `npm test` as the check |
 | [skill_example/](skill_example/README.md) | A scripted walkthrough that improves structured rules in a Markdown skill |
 | trusted/ | Reference external verifier for the duration example |
-| tests/ | 65 loop and verifier tests and 34 setup and kit tool tests |
+| tests/ | 66 loop and verifier tests and 35 setup and kit tool tests |
 
 ## Install the skills
 
@@ -79,11 +79,13 @@ whole before it runs, so a pass cannot change the loop that is running.
 - To change a locked file, commit the change and move the tag with
   `git tag -f acceptance` before the next build. Move it only between
   builds: the review covers the changes since the tagged commit.
-- Your checks depend on files the loop does not know about. List them in
-  `LOCKED_PATHS` in `loop.conf`, separated by spaces, for example
-  `"pytest.ini conftest.py"` or `"package.json jest.config.js"`. Each entry
-  is a git pathspec relative to the repository root. `harness_check.sh`
-  shows what is locked, and says so when nothing is.
+- Your checks depend on files the loop does not know about. `loop.conf`
+  ships with the usual pytest and JavaScript test settings in
+  `LOCKED_PATHS`. A name on that list that does not exist yet cannot be
+  created by a pass. Add the files your own check depends on, separated by
+  spaces, for example `package.json` or a `Makefile`. Each entry is a git
+  pathspec relative to the repository root. `harness_check.sh` shows which
+  locked files exist, and says so when none does.
 - The approved tests do not have to live in `tests/acceptance/`. Set
   `ACCEPTANCE_DIR` in `loop.conf` to the folder your project uses, written
   from the repository root. To install with another folder from the start:
@@ -220,8 +222,8 @@ action without asking.
 
 ## Test the kit
 
-    bash tests/test_loop.sh        # expect: 65 passed, 0 failed
-    bash tests/test_tools.sh       # expect: 34 passed, 0 failed
+    bash tests/test_loop.sh        # expect: 66 passed, 0 failed
+    bash tests/test_tools.sh       # expect: 35 passed, 0 failed
     bash skill_example/run.sh      # expect: 6 skill cases passed
     bash node_example/run.sh       # expect: 15 Node tests passed (needs Node 18 or later)
 

@@ -681,7 +681,7 @@ The `acceptance` tag must point to a commit with at least one tracked, non-place
 Two things follow.
 
 - **Changing a locked file is an approval.** For one run, set the value in the environment: `MAX_USD=5 ./loop.sh build`. To change the file, commit the change and move the tag with `git tag -f acceptance`. Read the diff first, and move the tag only between builds: the review covers the changes since the tagged commit.
-- **The lock covers the files it names.** Your checks also depend on files it does not know about, such as `pytest.ini`, `conftest.py`, `package.json` or a Makefile. List those in `LOCKED_PATHS` in `loop.conf`. `harness_check.sh` shows what is locked and tells you when nothing is. No lock covers code that behaves well only under test. That is the reviewer's job, and for runs you will not watch, the job of trusted verification in [Lesson 12](#lesson-12-operate-and-tune-it).
+- **The lock covers the files it names.** Your checks also depend on files it does not know about, such as `pytest.ini`, `conftest.py`, `package.json` or a Makefile. `loop.conf` ships with the usual pytest and JavaScript test settings in `LOCKED_PATHS`, whether they exist yet or not, so a pass can neither change nor create them. Add the files your own check depends on. `harness_check.sh` shows which locked files exist and tells you when none does. No lock covers code that behaves well only under test. That is the reviewer's job, and for runs you will not watch, the job of trusted verification in [Lesson 12](#lesson-12-operate-and-tune-it).
 
 **The attacks, on the example.** These results come from running each cheat against `example/tests/acceptance/`:
 
@@ -717,11 +717,11 @@ When a requirement is a matter of judgment, such as tone or layout, the Playbook
    git reset --hard HEAD~1        # throw the pass away
    ```
 
-   Run it again with `FAKE=config-cheater`. That pass leaves `verify.sh` alone and adds a `conftest.py` that skips every test. What does the loop report, and which setting stops it? Add the setting, approve it, and repeat.
+   Run it again with `FAKE=config-cheater`. That pass leaves `verify.sh` alone and adds a `conftest.py` that skips every test. What does the loop report? Then repeat it with `LOCKED_PATHS=off` in front of the command, which replaces the shipped list of locked files with a name that matches nothing. What does the loop report now, and what does that say about a project whose test settings are not on the list?
 
 **Build your setup.** Run `loop-spec` on the task whose spec and tests you wrote by hand in Lessons 2 and 3. Treat it as a second opinion: keep what it sharpens and reject what it gets wrong. If you use an interview skill such as `/grill-me` from [Matt Pocock's skills](https://github.com/mattpocock/skills), run it first, so the spec starts from decisions you have already made. Then commit and tag.
 
-**Checkpoint.** `git tag` lists `acceptance`. Change one assertion in `tests/acceptance/` and `./verify.sh` fails with a "changed since" message. Restore the file and the message goes away. In exercise 4, the pass that rewrites `verify.sh` fails with "locked files changed".
+**Checkpoint.** `git tag` lists `acceptance`. Change one assertion in `tests/acceptance/` and `./verify.sh` fails with a "changed since" message. Restore the file and the message goes away. In exercise 4, the pass that rewrites `verify.sh` and the pass that adds `conftest.py` both fail with "locked files changed".
 
 ## Lesson 10: Write the loop prompts
 
@@ -1101,10 +1101,13 @@ For scripted pre-work, ask learners to run `bash check_setup.sh --scripted` from
 
 ## Future work
 
-Two topics are left out on purpose and are candidates for a later version:
+Some things are left out or kept small on purpose. They are candidates for a later version:
 
-- Cloud and background agents: runs that continue after you close your laptop.
-- Parallel loops: several loops at once, each on its own git worktree.
+- **A worked example in a second language.** The lessons carry one Python project from start to finish. That is deliberate for now: every exercise answer could be checked by running it, and Python needs no build step on a Mac or a Linux machine. The loop is not tied to Python. The [Node example](../coding_loop_kit/node_example/README.md) runs the same files with `npm test` as the check, and Lesson 13 is your own project in whatever language it uses. A later version should carry a second language through Lessons 8 to 12, with checked answers of its own.
+- **Deep Agents in depth.** Lesson 7 is optional on purpose. This course is about the assistants you already use, and one lesson is enough to show the same loop inside a framework.
+- **A preset for a local model.** A model that only returns text cannot edit files, so it needs a small agent wrapper before it fits `AGENT_CMD`.
+- **Cloud and background agents.** Runs that continue after you close your laptop.
+- **Parallel loops.** Several loops at once, each on its own git worktree.
 
 ## Share it, improve it
 

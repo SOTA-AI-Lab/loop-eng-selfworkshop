@@ -117,9 +117,13 @@ check "harness_check reads the folder from loop.conf: untagged tests there do no
 (cd "$d" && git add -A && git commit -qm "loop files and tests" && git tag -f acceptance >/dev/null)
 check "harness_check reads the folder from loop.conf: rung 5" "[ \"\$(level $d)\" = 5 ] && grep -q 'spec/acceptance/ (1 file)' $d.out"
 
-check "harness_check notes that no project files are locked" "grep -q 'note: the tag locks these tests' $d.out && ! grep -q 'also locked' $d.out"
+check "harness_check notes when LOCKED_PATHS names no file that exists" "grep -q 'note: LOCKED_PATHS names no file that exists here' $d.out && ! grep -q 'also locked' $d.out"
+echo '{}' > "$d/package.json"
 printf 'LOCKED_PATHS="${LOCKED_PATHS:-package.json jest.config.js}"  # what "npm test" depends on\n' >> "$d/loop.conf"
-check "harness_check lists the files LOCKED_PATHS adds" "[ \"\$(level $d)\" = 5 ] && grep -q 'also locked: package.json jest.config.js' $d.out && ! grep -q 'note: the tag locks' $d.out"
+check "harness_check lists the locked files that exist" "[ \"\$(level $d)\" = 5 ] && grep -q 'also locked: package.json\$' $d.out && ! grep -q 'note: ' $d.out"
+printf 'LOCKED_PATHS=""\n' >> "$d/loop.conf"
+check "harness_check notes that nothing else is locked when LOCKED_PATHS is empty" "[ \"\$(level $d)\" = 5 ] && grep -q 'note: the tag locks these tests' $d.out && ! grep -q 'also locked' $d.out"
+sed '$d' "$d/loop.conf" > "$d/loop.conf.tmp" && mv "$d/loop.conf.tmp" "$d/loop.conf"
 
 echo 'touch conf-was-run' >> "$d/loop.conf"
 check "harness_check reads loop.conf as text and never runs it" "[ \"\$(level $d)\" = 5 ] && [ ! -e $d/conf-was-run ]"

@@ -26,8 +26,8 @@ Run all four test suites from the repository root. None of them calls a model.
 
     python3 -m pytest -q                         # 11 passed
     python3 -m pytest -q answers/                # 8 passed
-    bash coding_loop_kit/tests/test_loop.sh      # 65 passed, 0 failed
-    bash coding_loop_kit/tests/test_tools.sh     # 34 passed, 0 failed
+    bash coding_loop_kit/tests/test_loop.sh      # 66 passed, 0 failed
+    bash coding_loop_kit/tests/test_tools.sh     # 35 passed, 0 failed
 
 If you change what the loop does, add a test for it in
 `coding_loop_kit/tests/test_loop.sh`. `coding_loop_kit/tests/fake_agent.sh`
