@@ -16,9 +16,10 @@ paths tested with real assistants.
 | harness_check.sh | Read-only: reports which rungs of the harness ladder a repository has, and the next one to add |
 | add-to-repo.sh | Copies the loop files into a repository without a skill; never overwrites, never commits |
 | example/ | A small Python project already set up, ready for ./loop.sh plan |
+| [node_example/](node_example/README.md) | A Node project and a scripted walkthrough: the same loop with `npm test` as the check |
 | [skill_example/](skill_example/README.md) | A scripted walkthrough that improves structured rules in a Markdown skill |
 | trusted/ | Reference external verifier for the duration example |
-| tests/ | 47 loop and verifier tests and 15 setup and kit tool tests |
+| tests/ | 59 loop and verifier tests and 19 setup and kit tool tests |
 
 ## Install the skills
 
@@ -33,7 +34,7 @@ paths tested with real assistants.
 
 ## See where a repository stands
 
-Run this at the root of any git repository. It reads files and tags and changes nothing.
+Run this anywhere inside a git repository. It reads files and tags and changes nothing.
 
     bash /path/to/coding_loop_kit/harness_check.sh
 
@@ -41,7 +42,7 @@ Run this at the root of any git repository. It reads files and tags and changes 
 | --- | --- | --- |
 | 1 | An instruction file: AGENTS.md, CLAUDE.md or .cursor/rules/*.mdc | Every session starts with your commands and rules |
 | 2 | One check command: an executable, configured verify.sh | One definition of "acceptable" for people and assistants |
-| 3 | Locked acceptance tests: tests/acceptance/ and the git tag `acceptance` | A successful build must preserve the approved tests |
+| 3 | Locked acceptance tests: tests/acceptance/ and the git tag `acceptance` | A successful build must preserve the approved tests and the check that runs them |
 | 4 | A loop with exits: loop.sh and its plan and build prompts | Unattended passes that stop on a condition |
 | 5 | A fresh-context review: PROMPT_review.md | A reviewer that did not write the code |
 | 6 | Not a file: a sandbox, a budget and a rule for who reviews | Runs you can leave alone |
@@ -54,7 +55,7 @@ In your assistant, at the repository root: run the loop-setup skill, review and
 commit the files, then run the loop-spec skill for your feature. Then:
 
     git add -A && git commit -m "Spec and acceptance tests"
-    git tag -f acceptance          # approve the committed acceptance tests
+    git tag -f acceptance          # approve the tests, and lock the files that judge the work
     git switch -c loop/<topic>     # the loop refuses to build on main or master
     ./loop.sh plan                 # writes IMPLEMENTATION_PLAN.md
     git add IMPLEMENTATION_PLAN.md && git commit -m "Approve plan"
@@ -64,6 +65,32 @@ commit the files, then run the loop-spec skill for your feature. Then:
 tracked, non-placeholder file under `tests/acceptance/`. It pins that commit
 at startup. The tests must match it before the build can succeed, even if the
 directory is removed during the run. You can run `plan` before tagging.
+
+## Locked files
+
+In the default mode the tag also locks the files that decide what "done"
+means: `verify.sh`, `loop.sh`, `loop.conf` and `PROMPT_review.md`. A build
+fails with "locked files changed" if one of them differs from the tagged
+commit, so a pass cannot pass by editing its own gate. `loop.sh` is read
+whole before it runs, so a pass cannot change the loop that is running.
+
+- For one run, set a value in the environment: `MAX_USD=5 ./loop.sh build`.
+- To change a locked file, commit the change and move the tag with
+  `git tag -f acceptance` before the next build. Move it only between
+  builds: the review covers the changes since the tagged commit.
+- Your checks depend on files the loop does not know about. List them in
+  `LOCKED_PATHS` in `loop.conf`, separated by spaces, for example
+  `"pytest.ini conftest.py"` or `"package.json jest.config.js"`. Each entry
+  is a git pathspec relative to the repository root.
+
+The lock has limits. It covers the paths it is given, and nothing stops
+code that behaves well only under test. A tampered `loop.sh` also cannot be
+trusted to check itself on the next run. For runs nobody watches, use
+trusted verification, below.
+
+A check must also leave the checkout as it found it. If `verify.sh` leaves a
+file that git does not ignore, the loop stops with exit 1 and names it: add
+that output to `.gitignore` or write it outside the repository.
 
 Without skills, or with a tool that has none, copy the files yourself and then
 fill in verify.sh and AGENTS.md with your project's commands:
@@ -78,7 +105,8 @@ are in `.loop/logs/`.
 
 ## Trusted verification
 
-The classroom loop runs the checkout's `verify.sh`. For a separate
+The classroom loop runs the checkout's `verify.sh`, protected by the lock
+above. For a separate
 verification boundary, run a copy of the loop from a maintainer-controlled
 location. Set both of these in the operator's environment:
 
@@ -138,7 +166,7 @@ contract.
 | 4 | Stopped by you | Run ./loop.sh build again |
 | 5 | A pass asked for approval | Answer in the spec or plan, delete .loop/NEEDS_APPROVAL, run again |
 | 6 | The configured review could not complete | Read the reviewer logs in `.loop/logs/` |
-| 1 | Setup error | Read the message |
+| 1 | Setup error, including a check that changed the checkout | Read the message |
 | 130 | Interrupted with Ctrl-C | Inspect the current branch and logs before restarting |
 
 Set `MAX_REVIEWS=0` to skip review. The classroom path also skips review
@@ -152,16 +180,17 @@ Set `AGENT` in loop.conf or the environment. Each preset is one fresh session pe
 | --- | --- | --- |
 | claude | `claude -p --output-format json --permission-mode acceptEdits --allowedTools "..." --max-turns 60 --max-budget-usd 3` | Reported spend counts toward `MAX_USD` |
 | codex | `codex exec --sandbox workspace-write -` | Uses workspace-write. Bound passes and wall time. |
-| cursor | `agent -p --force --output-format json "$(cat)"` | --force runs every action unasked: use a container or VM |
+| cursor | `cursor-agent -p --force --output-format json "$(cat)"` | --force runs every action unasked: use a container or VM. The loop uses `agent` when that is the Cursor CLI's only name, and refuses an `agent` command that reports itself as another tool |
 
 Any other CLI: `AGENT_CMD='<command that reads the prompt on stdin>' ./loop.sh build 10`.
 Use a second model as reviewer with `REVIEW_AGENT_CMD`.
 
 ## Test the kit
 
-    bash tests/test_loop.sh        # expect: 47 passed, 0 failed
-    bash tests/test_tools.sh       # expect: 15 passed, 0 failed
+    bash tests/test_loop.sh        # expect: 59 passed, 0 failed
+    bash tests/test_tools.sh       # expect: 19 passed, 0 failed
     bash skill_example/run.sh      # expect: 6 skill cases passed
+    bash node_example/run.sh       # expect: 15 Node tests passed (needs Node 18 or later)
 
 These tests use scripted assistants and stub CLI binaries. See the
 [validation records](../docs/validation.md) for live setup and run evidence.

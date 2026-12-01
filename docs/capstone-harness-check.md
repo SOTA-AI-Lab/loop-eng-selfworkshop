@@ -1,6 +1,6 @@
 # Worked capstone for the harness checker
 
-The workshop's own `harness_check.sh` used the Git root in its heading but looked for harness files in the caller's directory. A developer working under `src/feature/` could see rung 0 for a project that was on rung 2. This capstone uses the actual workshop utility at [7cfce45](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/tree/7cfce45bc798c3be553bbc144c685d2bafc5add7) in a disposable clone.
+The workshop's own `harness_check.sh` used the Git root in its heading but looked for harness files in the caller's directory. A developer working under `src/feature/` could see rung 0 for a project that was on rung 2. The current `harness_check.sh` has this fix and a test for it. The capstone still uses the utility as it was at [7cfce45](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/tree/7cfce45bc798c3be553bbc144c685d2bafc5add7) in a disposable clone.
 
 ## Spec and checks
 

@@ -1,11 +1,12 @@
 # Loop engineering: a self-study workshop for AI coding assistants
 
 [![tests](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests.yml/badge.svg)](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests.yml)
+[![tests on macOS](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests-macos.yml/badge.svg)](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests-macos.yml)
 
 Build the harness around your coding assistant one piece at a time: an
 instruction file, one check command, an approved snapshot of acceptance
 tests, a loop that stops on a condition, and a reviewer that did not write the
-code. The kit ships presets for Claude Code, Codex and Cursor's `agent` CLI,
+code. The kit ships presets for Claude Code, Codex and the Cursor CLI,
 plus a command adapter for other assistants. See the
 [validation records](docs/validation.md) for tested versions and paths.
 
@@ -85,6 +86,10 @@ To see the same loop improve structured rules in a Markdown skill, run
 `bash coding_loop_kit/skill_example/run.sh` from the workshop root.
 [Skill example](coding_loop_kit/skill_example/README.md)
 
+To run the loop on a JavaScript project whose check is `npm test`, run
+`bash coding_loop_kit/node_example/run.sh`. It needs Node 18 or later.
+[Node example](coding_loop_kit/node_example/README.md)
+
 When you're ready to try this in your own project, use the quick start below
 to put your real test command in `verify.sh` and document it in `AGENTS.md`.
 
@@ -97,8 +102,8 @@ installs all of them.
 ```bash
 git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
 cd loop_workshop
-bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 47 passed, 0 failed
-bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 15 passed, 0 failed
+bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 59 passed, 0 failed
+bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 19 passed, 0 failed
 
 cd /path/to/your/repository
 bash /path/to/loop_workshop/check_setup.sh                    # checks the live assistant setup from this project
@@ -124,7 +129,7 @@ Each rung is useful without the next. You can stop at any rung.
 | --- | --- | --- | --- |
 | 1 | An instruction file: `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/*.mdc` | Every session starts with your commands and rules | 6 |
 | 2 | One check command: an executable `verify.sh` that runs your real tests | One definition of "acceptable", for people and assistants | 8 |
-| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | A successful build must preserve the approved tests | 3 and 9 |
+| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | A successful build must preserve the approved tests and the check that runs them | 3 and 9 |
 | 4 | A loop with exits: `loop.sh` with its plan and build prompts | Unattended passes that stop on a condition | 4, 10 and 11 |
 | 5 | A fresh-context review: `PROMPT_review.md` | A reviewer that did not write the code | 10 and 11 |
 | 6 | No file: a sandbox, a budget and a rule for who reviews | Runs you can leave alone | 12 |
@@ -143,21 +148,23 @@ Each rung is useful without the next. You can stop at any rung.
 | `memory.py`, `llm_agent.py` | Lesson 6: notes between runs, and the loop with a real model | `llm_agent.py` only |
 | `deep_agents_loop.py` | Lesson 7: the same loop in a framework | yes |
 | `answers/` | Worked code for the Part 1 exercises, with tests | no |
-| `coding_loop_kit/` | Part 2: The Agent Loop prompt, four skills, `loop.sh`, `verify.sh`, the prompts, an example project and tests. See [its README](coding_loop_kit/README.md) | to run the loop |
+| `coding_loop_kit/` | Part 2: The Agent Loop prompt, four skills, `loop.sh`, `verify.sh`, the prompts, a Python and a Node example project, and tests. See [its README](coding_loop_kit/README.md) | to run the loop |
 
 ## What has been tested, and what has not
 
-Tested without a model: 77 automated tests and a scripted skill walkthrough.
-The GitHub Actions workflow in this
-repository runs them on Linux and on macOS (bash 3.2) for every push and pull
-request.
+Tested without a model: 93 automated tests and two scripted walkthroughs.
+GitHub Actions runs them on Linux for every push and pull request. A second
+workflow runs them on macOS (bash 3.2). It is separate because hosted Mac
+runners are not always available, and a missing runner should not hide the
+state of the code.
 
 ```bash
 python3 -m pytest -q                         # 7 passed: the Part 1 loop
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
-bash coding_loop_kit/tests/test_loop.sh      # 47 passed: loop.sh, verifier, installer, and example
-bash coding_loop_kit/tests/test_tools.sh     # 15 passed: setup check, harness check, and installer
-bash coding_loop_kit/skill_example/run.sh   # scripted Markdown skill walkthrough
+bash coding_loop_kit/tests/test_loop.sh      # 59 passed: loop.sh, the file lock, verifier, presets, installer, example
+bash coding_loop_kit/tests/test_tools.sh     # 19 passed: setup check, harness check, and installer
+bash coding_loop_kit/skill_example/run.sh    # scripted Markdown skill walkthrough
+bash coding_loop_kit/node_example/run.sh     # scripted walkthrough on a Node project
 ```
 
 The [validation records](docs/validation.md) list the live CLI and skill
@@ -175,6 +182,11 @@ checks separately. To add a versioned run report, see
 - A loop spends money or quota. Bound the number of passes and wall time.
   `MAX_USD` stops new passes once the assistant's reported spend reaches
   the threshold. A pass already running can exceed it.
+- The loop rejects a pass that edits the acceptance tests, `verify.sh`,
+  `loop.sh`, `loop.conf` or the review prompt. List the files your checks
+  depend on in `LOCKED_PATHS` so they are covered too. No lock covers code
+  that behaves well only under test: review and trusted verification are for
+  that.
 - For unattended runs, place the verifier and approved inputs under a separate
   trust policy. See [trusted verification](coding_loop_kit/README.md#trusted-verification).
 - Part 1's checker runs candidate code in a child process with a timeout. That

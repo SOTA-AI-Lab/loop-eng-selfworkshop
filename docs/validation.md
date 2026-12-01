@@ -7,8 +7,9 @@ lists the information needed for new reports.
 
 ## Scripted paths
 
-The automated matrix runs 77 tests on Linux and macOS, plus the
-[structured-skill walkthrough](../coding_loop_kit/skill_example/README.md).
+The automated matrix runs 93 tests on Linux and macOS, plus the
+[structured-skill walkthrough](../coding_loop_kit/skill_example/README.md)
+and the [Node walkthrough](../coding_loop_kit/node_example/README.md).
 The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
 initial failing check, two scripted builds and a successful review. The
 structured-skill walkthrough starts at four of six passing rules and ends
@@ -28,7 +29,7 @@ workshop fixtures.
 | --- | --- | --- |
 | Claude Code 2.1.333 | macOS arm64, Bash 3.2, Python 3.12, `claude-sonnet-5-5` | The duration preset completed planning, one build pass, and a clean review of the verified commit. All 39 acceptance checks passed and the loop exited 0. |
 | Codex CLI 0.169.1 | macOS arm64, Bash 3.2, Python 3.12, `gpt-6.2-sol` | The duration preset completed planning and reached 39 passing acceptance tests. Live review hit its deadline while the provider returned HTTP 429, and the loop exited 6. All four repo-local Codex skills were exercised separately. |
-| Cursor `agent` | Pending authenticated smoke test | The preset has scripted CLI argument coverage. The CLI comes from the Cursor-to-Grok Build transition. |
+| Cursor CLI | Pending authenticated smoke test | The preset has scripted CLI argument coverage only. It calls `cursor-agent`, falls back to `agent`, and refuses an `agent` command whose version line names another tool, because Grok Build installs a command with the same name. |
 
 The Claude Code check used the [duration fixture](../coding_loop_kit/example/README.md)
 with `AGENT=claude`, `MAX_USD=4`, `PASS_TIMEOUT=100`, `VERIFY_TIMEOUT=30`,
@@ -64,3 +65,13 @@ the repo-local skills, and model `gpt-6.2-sol`.
 | `$loop-spec` | Wrote a specification and runnable tests. All 13 passed for a correct implementation. An unchanged starter, a constant result, an examples-only lookup, and a version that accepted invalid inputs all failed. |
 
 The Part 1 model scripts remain optional exercises.
+
+## Not yet covered by a live run
+
+The live checks above ran before three changes to the runner: the lock on
+`verify.sh`, `loop.sh`, `loop.conf` and the review prompt, the rule that a
+check must leave the checkout clean, and Cursor detection by `cursor-agent`.
+Scripted tests cover all three. A live run with each assistant should confirm
+that a real pass and a real reviewer still finish under the lock: the reviewer
+writes `.loop/review-result` and may add tasks to the plan, and neither file
+is locked.

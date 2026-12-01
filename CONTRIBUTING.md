@@ -15,8 +15,7 @@ where the lessons or the kit differ from what a real machine does.
 4. **`verify.sh` examples for other languages**, for
    `coding_loop_kit/skills/loop-setup/templates/`.
 5. **Corrections to lessons and answers.** Edit `docs/workbook.md` or
-   `docs/answer-key.md`. The maintainers write in a separate working document
-   and carry accepted changes back to it.
+   `docs/answer-key.md`. These files are the source.
 
 ## Before you open a pull request
 
@@ -24,8 +23,8 @@ Run all four test suites from the repository root. None of them calls a model.
 
     python3 -m pytest -q                         # 7 passed
     python3 -m pytest -q answers/                # 8 passed
-    bash coding_loop_kit/tests/test_loop.sh      # 47 passed, 0 failed
-    bash coding_loop_kit/tests/test_tools.sh     # 15 passed, 0 failed
+    bash coding_loop_kit/tests/test_loop.sh      # 59 passed, 0 failed
+    bash coding_loop_kit/tests/test_tools.sh     # 19 passed, 0 failed
 
 If you change what the loop does, add a test for it in
 `coding_loop_kit/tests/test_loop.sh`. `coding_loop_kit/tests/fake_agent.sh`
@@ -46,6 +45,8 @@ Then:
 1. Copy the changed `loop.sh` to `coding_loop_kit/example/loop.sh`. The two
    files must stay identical.
 2. Add a stub-binary test next to the existing three in `coding_loop_kit/tests/test_loop.sh`.
+   Tests must never reach a real assistant: put the stub first on `PATH`, or use the
+   restricted `PATH` that the Cursor detection tests build.
 3. Add a row to the "Assistants" table in `coding_loop_kit/README.md`, with a
    link to the tool's documentation for the flags you used.
 4. Say in the pull request whether you ran it for real, and on which system.

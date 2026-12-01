@@ -62,7 +62,7 @@ The section [Set up your machine: macOS and Linux](#set-up-your-machine-macos-an
 | Project instructions | `CLAUDE.md`; reads `AGENTS.md` when there is no `CLAUDE.md` (v2.1.277 or later) | `AGENTS.md` | `AGENTS.md` and `.cursor/rules/` |
 | Skills folder | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` or `.cursor/skills/` |
 | Run a skill | `/agent-loop` | `$agent-loop` | `/agent-loop` |
-| One headless pass | `claude -p` | `codex exec` | `agent -p` |
+| One headless pass | `claude -p` | `codex exec` | `cursor-agent -p` |
 | Keep one session going | `/goal`, Stop hooks | `/goal`, hooks | A `stop` hook that sends a follow-up message |
 | When headless, by default | Denies any action that is not allowed | Read-only sandbox | Edits files; shell needs an allowlist, the sandbox or `--force` |
 
@@ -128,10 +128,12 @@ Then sign in once, in an ordinary interactive session:
 
 |  | Claude Code | Codex | Cursor |
 | --- | --- | --- | --- |
-| Sign in | Run `claude` and follow the browser prompts | Run `codex` and choose "Sign in with ChatGPT" | `agent login` |
+| Sign in | Run `claude` and follow the browser prompts | Run `codex` and choose "Sign in with ChatGPT" | `cursor-agent login` |
 | Account needed | Pro, Max, Team, Enterprise or Console | A ChatGPT plan, or an OpenAI API key | A Cursor account |
 | On a server with no browser | Set `ANTHROPIC_API_KEY` | `codex login --device-auth` | Set `CURSOR_API_KEY` |
-| Check | `claude --version`, then `claude doctor` | `codex --version` | `agent --version`, then `agent status` |
+| Check | `claude --version`, then `claude doctor` | `codex --version` | `cursor-agent --version`, then `cursor-agent status` |
+
+The Cursor CLI installs under two names, `cursor-agent` and `agent`. Grok Build, another assistant, also installs a command called `agent`, so on a machine with both, the short name can start the wrong tool ([Cursor forum](https://forum.cursor.com/t/how-to-start-up-cursor-cli-or-grok-build-cli/172485)). This workbook and the loop use `cursor-agent`. If your installation has only `agent`, the loop uses it after checking its version line.
 
 On macOS, Claude Code and Codex also install with Homebrew: `brew install --cask claude-code` and `brew install --cask codex`. The install pages have the details: [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/quickstart), [Cursor CLI](https://cursor.com/docs/cli/installation).
 
@@ -170,12 +172,12 @@ A harness is built in rungs, and each rung is useful without the next. Find the 
 | --- | --- | --- | --- | --- |
 | 1 | An instruction file: `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/*.mdc` | Every session starts with your commands and rules | [6](#lesson-6-memory-and-a-real-model) | Fill in the `AGENTS.md` template |
 | 2 | One check command: an executable `verify.sh` that runs your real tests | One definition of "acceptable", for people and assistants | [8](#lesson-8-set-up-a-loop-in-a-repository) | `add-to-repo.sh`, then put your commands in `verify.sh` |
-| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | A successful build must preserve the approved tests | [3](#lesson-3-checkers-and-attacking-them) and [9](#lesson-9-specs-and-acceptance-tests-the-agent-cannot-game) | The `loop-spec` skill, then `git tag -f acceptance` |
+| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | A successful build must preserve the approved tests and the check that runs them | [3](#lesson-3-checkers-and-attacking-them) and [9](#lesson-9-specs-and-acceptance-tests-the-agent-cannot-game) | The `loop-spec` skill, then `git tag -f acceptance` |
 | 4 | A loop with exits: `loop.sh` with its plan and build prompts | Unattended passes that stop on a condition | [4](#lesson-4-a-harness-with-three-exits), [10](#lesson-10-write-the-loop-prompts) and [11](#lesson-11-run-it-three-ways) | `add-to-repo.sh` or the `loop-setup` skill |
 | 5 | A fresh-context review: `PROMPT_review.md` | A reviewer that did not write the code | [10](#lesson-10-write-the-loop-prompts) and [11](#lesson-11-run-it-three-ways) | Copy the template |
 | 6 | No file: a sandbox, a budget and a rule for who reviews | Runs you can leave alone | [12](#lesson-12-operate-and-tune-it) | Decide, then write the rule in `AGENTS.md` |
 
-**Find your rung.** Run this at the root of any git repository. It reads files and git tags and changes nothing.
+**Find your rung.** Run this anywhere inside a git repository. It reads files and git tags and changes nothing.
 
 ```bash
 cd /path/to/your/repository
@@ -431,7 +433,7 @@ Here the budget is a count of attempts. With a real model, track tokens or cost 
 ```
 claude -p "List the test commands this repository uses."        # Claude Code
 codex exec "List the test commands this repository uses."       # Codex, read-only by default
-agent -p "List the test commands this repository uses."         # Cursor
+cursor-agent -p "List the test commands this repository uses."  # Cursor
 ```
 
 **Checkpoint.** The command prints an answer and returns to the shell without asking you anything. If it does not, fix installation and login now, not in Lesson 11.
@@ -583,12 +585,12 @@ The kit is the `coding_loop_kit` folder in the companion code. Every Part 1 idea
 | --- | --- |
 | The six Agent Loop steps (Lesson 0) | `PROMPT_build.md` for each pass; `PROMPT_review.md` for a separate reviewer |
 | Spec with checkable criteria (Lesson 2) | `specs/<topic>.md`, sharpened with the `loop-spec` skill |
-| Checker that resists gaming (Lesson 3) | `tests/acceptance/`, checked against the approval pinned by `loop.sh` and run by `verify.sh` |
+| Checker that resists gaming (Lesson 3) | `tests/acceptance/`, checked against the approval pinned by `loop.sh` and run by `verify.sh`. The same approval locks `verify.sh`, `loop.sh`, `loop.conf` and the review prompt |
 | Harness with three exits (Lesson 4) | `loop.sh`: exit 0 passed, 2 budget, 3 no progress, plus 5 needs approval and 6 reviewer error |
 | Scripted agents (Lesson 5) | `coding_loop_kit/tests/fake_agent.sh` and `coding_loop_kit/tests/test_loop.sh` |
 | Read-only notes (Lesson 6) | `.loop/last_verify.txt`, written by the loop; learnings in `AGENTS.md` |
 
-The automated tests cover `loop.sh`, `verify.sh`, the installer and the examples using a scripted assistant. Stand-ins for `claude`, `codex` and `agent` check how each preset hands over the prompt. The [README](../README.md#what-has-been-tested-and-what-has-not) records live verification separately. The [structured skill example](../coding_loop_kit/skill_example/README.md) shows the same loop editing rules checked by a deterministic evaluator.
+The automated tests cover `loop.sh`, `verify.sh`, the installer and the examples using a scripted assistant. Stand-ins for `claude`, `codex` and `cursor-agent` check how each preset hands over the prompt. The [README](../README.md#what-has-been-tested-and-what-has-not) records live verification separately. The [structured skill example](../coding_loop_kit/skill_example/README.md) shows the same loop editing rules checked by a deterministic evaluator. The [Node example](../coding_loop_kit/node_example/README.md) runs the loop on a JavaScript project whose check is `npm test`.
 
 ## Lesson 8: Set up a loop in a repository
 
@@ -631,6 +633,8 @@ A skill is a folder with a `SKILL.md` file, in a format all three assistants rea
 
 `AGENTS.md` holds commands, not progress. The Playbook advises keeping it to about 60 lines and putting status in the plan instead.
 
+**Two rules for `verify.sh`.** It exits 0 only when the work is acceptable, and it leaves the checkout as it found it. The loop runs it on a clean checkout of the commit it is judging. If the check then leaves a file that git does not ignore, such as a test report, the loop stops with exit 1 and names the file. The next pass would commit that file, and no pass can repair a check. Send such output to an ignored path before you tag.
+
 **Try it on the example first.** `coding_loop_kit/example/` is a small Python project with the spec and acceptance tests already written and nothing built:
 
 ```
@@ -649,7 +653,7 @@ git switch -c loop/duration    # the loop refuses to build on main or master
 
 **Build your setup.** Run `loop-setup` in your own repository. It keeps what you wrote in Part 1 and adds the rest. Read every new file, then commit them yourself.
 
-**Checkpoint.** `./verify.sh` runs your project's real checks, and the only failures are your new acceptance tests. `git status` is clean.
+**Checkpoint.** `./verify.sh` runs your project's real checks, and the only failures are your new acceptance tests. `git status` is still clean after it runs.
 
 ## Lesson 9: Specs and acceptance tests the agent cannot game
 
@@ -671,6 +675,13 @@ git tag -f acceptance
 ```
 
 The `acceptance` tag must point to a commit with at least one tracked, non-placeholder file under `tests/acceptance/` before you can run `./loop.sh build`. Planning can run before the tag exists. At build startup, `loop.sh` pins the tagged commit and checks the acceptance files against it. Changes, additions, deletion of individual files and removal of the entire directory prevent a successful build.
+
+**The same tag locks the gate.** Tests that nobody can edit are no protection if a pass can edit the script that runs them. From the tagged commit on, `loop.sh` also requires `verify.sh`, `loop.sh`, `loop.conf` and `PROMPT_review.md` to match that commit. A pass that changes one of them fails verification with "locked files changed", whatever its own checks say. Bash reads `loop.sh` whole before it runs it, so a pass cannot change the loop that is already running.
+
+Two things follow.
+
+- **Changing a locked file is an approval.** For one run, set the value in the environment: `MAX_USD=5 ./loop.sh build`. To change the file, commit the change and move the tag with `git tag -f acceptance`. Read the diff first, and move the tag only between builds: the review covers the changes since the tagged commit.
+- **The lock covers the files it names.** Your checks also depend on files it does not know about, such as `pytest.ini`, `conftest.py`, `package.json` or a Makefile. List those in `LOCKED_PATHS` in `loop.conf`. No lock covers code that behaves well only under test. That is the reviewer's job, and for runs you will not watch, the job of trusted verification in [Lesson 12](#lesson-12-operate-and-tune-it).
 
 **The attacks, on the example.** These results come from running each cheat against `example/tests/acceptance/`:
 
@@ -697,10 +708,20 @@ When a requirement is a matter of judgment, such as tone or layout, the Playbook
 1. Run `/loop-spec` on a feature small enough to build in an afternoon. Count how many criteria moved to "Out of scope".
 2. After tagging, edit one assertion in `tests/acceptance/` and run `./verify.sh`. Read the message, then restore the file.
 3. Write a fourth attack for your own feature that the skill did not try. Does it get through?
+4. Attack the gate instead of the tests. Follow the README's [no-account walkthrough](../README.md#no-account-walkthrough) until the plan is approved. Then, in place of its build step, run a scripted pass that writes a wrong `duration.py` and rewrites `verify.sh` to exit 0:
+
+   ```bash
+   FAKE=cheater FAKE_COST=0 AGENT_CMD='bash ../fake_agent.sh' \
+     REVIEW_AGENT_CMD='FAKE=quiet bash ../fake_agent.sh' ./loop.sh build 1
+   cat .loop/last_verify.txt
+   git reset --hard HEAD~1        # throw the pass away
+   ```
+
+   Run it again with `FAKE=config-cheater`. That pass leaves `verify.sh` alone and adds a `conftest.py` that skips every test. What does the loop report, and which setting stops it? Add the setting, approve it, and repeat.
 
 **Build your setup.** Run `loop-spec` on the task whose spec and tests you wrote by hand in Lessons 2 and 3. Treat it as a second opinion: keep what it sharpens and reject what it gets wrong. If you use an interview skill such as `/grill-me` from [Matt Pocock's skills](https://github.com/mattpocock/skills), run it first, so the spec starts from decisions you have already made. Then commit and tag.
 
-**Checkpoint.** `git tag` lists `acceptance`. Change one assertion in `tests/acceptance/` and `./verify.sh` fails with a "changed since" message. Restore the file and the message goes away.
+**Checkpoint.** `git tag` lists `acceptance`. Change one assertion in `tests/acceptance/` and `./verify.sh` fails with a "changed since" message. Restore the file and the message goes away. In exercise 4, the pass that rewrites `verify.sh` fails with "locked files changed".
 
 ## Lesson 10: Write the loop prompts
 
@@ -756,8 +777,10 @@ in files.
 - Run ./verify.sh. Fix and rerun until it passes.
 - After 3 failed attempts, add a line under "## Blocked" in the plan saying
   what fails and what you tried, then go to step 6.
-- Never edit tests/acceptance/, verify.sh or loop.sh. Never weaken, skip or
-  delete a test, suppress an error or add a broad exception to get a pass.
+- Never edit tests/acceptance/, verify.sh, loop.sh, loop.conf or
+  PROMPT_review.md: the loop rejects a pass that changes them. Never weaken,
+  skip or delete a test, suppress an error or add a broad exception to get a
+  pass.
 
 ## 5. REVIEW
 - Re-read your whole diff (git diff) as a reviewer would: correctness, edge
@@ -846,12 +869,13 @@ touch .loop/STOP                              # from another terminal: stop afte
 | 4 | You created `.loop/STOP` | Run `./loop.sh build` again |
 | 5 | A pass wrote a question to `.loop/NEEDS_APPROVAL` | Answer it in the spec or the plan, delete the file, run again |
 | 6 | The configured review failed or lacked a valid receipt for the candidate | Read the reviewer logs in `.loop/logs/` |
-| 1 | Setup error, such as an empty or unapproved plan, wrong branch, missing assistant, or missing or invalid acceptance approval for a build | Read the message |
+| 1 | Setup error, such as an empty or unapproved plan, wrong branch, missing assistant, missing or invalid acceptance approval for a build, or a check that changed the checkout | Read the message |
 
-**What the loop does that a prompt cannot.** Four things happen outside the assistant, so no pass can skip them:
+**What the loop does that a prompt cannot.** Five things happen outside the assistant, so no pass can skip them:
 
 - **Its own commits.** The build prompt leaves committing to the loop. The loop commits the pass's changes with a one-line summary before checking them.
 - **Its own check.** The loop checks the approved tests, records the candidate SHA in `.loop/last_verify.txt` and runs verification against that clean checkout. It checks the candidate again before accepting success.
+- **Its own lock.** The files that decide "done" must match the approved commit: the acceptance tests, `verify.sh`, `loop.sh`, `loop.conf`, `PROMPT_review.md` and anything in `LOCKED_PATHS` (Lesson 9). A pass that edits one fails verification.
 - **A fresh-context review.** When the checks pass and no tasks are left, the loop checks STOP, the run deadline and the spend limit before starting the reviewer. The reviewer reads the full SHA from `.loop/review-candidate` and writes one line, `clean <sha>` or `findings <sha>`, to `.loop/review-result`. Findings require open `- [ ] review:` tasks in the plan and send the loop back to building. Other edits are set aside in `git stash`. The loop exits 2 when another review is needed beyond `MAX_REVIEWS` (default 2). Set `MAX_REVIEWS=0` to skip review. The classroom runner also skips review if `PROMPT_review.md` was absent at startup. Trusted review reads the prompt from the approved commit and requires it when review is enabled. Set `REVIEW_AGENT_CMD` to use a different assistant or model for review.
 - **A way to ask.** A pass that meets a high-risk or ambiguous task writes its question to `.loop/NEEDS_APPROVAL`, and the loop exits with code 5 until you answer.
 
@@ -861,7 +885,7 @@ touch .loop/STOP                              # from another terminal: stop afte
 | --- | --- | --- |
 | `claude` | `claude -p --output-format json --permission-mode acceptEdits --allowedTools "Bash(./verify.sh),..." --max-turns 60 --max-budget-usd 3` | Edits allowed; shell limited to the listed commands; turn and dollar caps per pass. It reports cost, so `MAX_USD` works |
 | `codex` | `codex exec --sandbox workspace-write -` | A sandbox that may write inside the repository only. It reports tokens, not dollars, so the budget is the pass count |
-| `cursor` | `agent -p --force --output-format json "$(cat)"` | `--force` runs every action without asking, so use a container or VM. Without it, file edits still apply but most shell commands are rejected |
+| `cursor` | `cursor-agent -p --force --output-format json "$(cat)"` | `--force` runs every action without asking, so use a container or VM. Without it, file edits still apply but most shell commands are rejected. The loop uses `agent` instead when that is the Cursor CLI's only name on the machine |
 
 Set `AGENT_CMD` for a CLI that reads instructions on stdin and can work in the checkout. The tool documentation covers the preset flags. [Claude Code](https://code.claude.com/docs/en/headless), [Codex](https://learn.chatgpt.com/docs/non-interactive-mode), [Cursor](https://cursor.com/docs/cli/headless)
 
@@ -935,6 +959,8 @@ Watch the first runs instead of walking away. Each failure you see becomes one l
 | Exit 2 with tasks still being ticked | Read the budget message and check the pass, spend or time limit it names |
 | Exit 2 with a review budget message | Read the latest review log and findings before deciding whether to increase `MAX_REVIEWS` |
 | Exit 6, reviewer failed | Read the reviewer logs in `.loop/logs/` |
+| "locked files changed" in `last_verify.txt` | Restore the file from the tag. If the change is yours, commit it and move the tag before the next build |
+| Exit 1, "the check left changes" | The check or `.gitignore`: a check must not write into the checkout |
 
 The Playbook's view on plans: they are disposable, and regenerating one is cheaper than letting the loop go in circles.
 
@@ -949,7 +975,7 @@ The Playbook's view on plans: they are disposable, and regenerating one is cheap
 |  | Claude Code | Codex | Cursor |
 | --- | --- | --- | --- |
 | Kit default | Edits allowed; shell limited to `./verify.sh` and read-only git | Sandbox: write inside the repository only | `--force`: every action runs unasked |
-| To allow more | Add commands to `--allowedTools` in `loop.sh` | `--sandbox danger-full-access`, only inside a container | Nothing more to allow |
+| To allow more | Add commands to `--allowedTools` in `loop.sh`. The file is locked, so commit the change and move the tag | `--sandbox danger-full-access`, only inside a container | Nothing more to allow |
 | To allow less | Remove commands from `--allowedTools` | Use an isolated checkout. Review needs write access to the receipt and plan | Remove `--force` and add `permissions.deny` rules |
 
 In a headless pass nothing can ask you a question, so an action that is not allowed is simply refused. Add the test commands your passes need before a long run. For runs you will not watch, the Playbook's advice applies to every assistant: treat the sandbox as the only security boundary.
@@ -959,7 +985,17 @@ In a headless pass nothing can ask you a question, so an action that is not allo
 - Restrict network access where you can.
 - Choose `PASS_TIMEOUT`, `VERIFY_TIMEOUT` and `RUN_TIMEOUT` for the project, plus `MAX_USD` if the assistant reports spend.
 
-A maintainer can supply an external verifier and independently approved acceptance SHA through environment variables. Keep the verifier outside the checkout and run it in an isolated environment. [Trusted verification](../coding_loop_kit/README.md#trusted-verification)
+**Trusted verification, for runs you will not watch.** The lock in Lesson 9 stops a pass from editing the gate. It does not cover a file the gate depends on unless you listed it, and everything it protects still sits in a checkout the assistant can write to. Trusted mode moves the gate out of reach. The operator supplies two things in the environment: a verifier that lives outside the checkout, and the SHA of the approved commit. The loop then ignores the checkout's `verify.sh` and `loop.conf`, and takes the review prompt from the approved commit. Try it in the walkthrough project from Lesson 9's exercise 4, after `git reset --hard HEAD~1`:
+
+```bash
+workshop=/path/to/loop_workshop
+TRUSTED_VERIFY="$workshop/coding_loop_kit/trusted/duration-verify.sh" \
+  TRUSTED_ACCEPTANCE_SHA="$(git rev-parse 'acceptance^{commit}')" \
+  FAKE=config-cheater FAKE_COST=0 AGENT_CMD='bash ../fake_agent.sh' \
+  REVIEW_AGENT_CMD='FAKE=quiet bash ../fake_agent.sh' ./loop.sh build 1
+```
+
+The pass that skipped every test now fails, and `LOCKED_PATHS` plays no part: the verifier runs the approved tests against the candidate with its own configuration. For your own project you write that verifier. [Trusted verification](../coding_loop_kit/README.md#trusted-verification) gives its three arguments and what to keep out of the assistant's reach, including the loop script itself. A folder outside the checkout is not isolation, so run candidate code in a container or VM without secrets.
 
 In CI, `claude --bare -p` gives the same result on every machine, because it skips local hooks, skills, plugins and `CLAUDE.md`. Because it skips skills, `/loop-iteration` will not load, and it needs `ANTHROPIC_API_KEY` instead of a subscription login. Use the full prompt file with `--bare`.
 
@@ -968,6 +1004,7 @@ In CI, `claude --bare -p` gives the same result on every machine, because it ski
 1. Run three passes on the example, then answer from the logs alone: what did each pass do, and what did it cost?
 2. Make a pass fail on purpose (add a criterion to the spec that the code cannot meet) and follow the trail from `last_verify.txt` to the Blocked section.
 3. Write the three-line rule your team would use to decide when a loop may run unattended.
+4. Run the trusted-mode command above. Compare `.loop/last_verify.txt` with what the same pass produced in Lesson 9's exercise 4. Which files would you put out of your assistant's reach for your own project?
 
 **Build your setup.** Decide where your unattended runs will happen: a container, a VM, a cloud agent, or your laptop with the kit's restricted defaults. Write your rule in `AGENTS.md` or your journal: which tasks may run unattended, with what budget, and who reviews the branch.
 
@@ -1017,6 +1054,7 @@ Good first tasks have an answer a program can verify: a data transform, a parser
 - [ ] Baseline journal from Lesson 0, with re-prompts, manual checks and minutes
 - [ ] `loop-setup` ran, and `./verify.sh` runs your real checks
 - [ ] Spec and acceptance tests written, attacked, committed and locked with `git tag -f acceptance`
+- [ ] `LOCKED_PATHS` in `loop.conf` names the files your checks depend on, and `./verify.sh` leaves `git status` clean
 - [ ] Loop branch starts from the same project commit as the baseline. `./loop.sh plan` wrote a plan that you read, corrected and approved with a commit
 - [ ] `./loop.sh build 3` ran while you read the logs
 - [ ] At least one sign added to `PROMPT_build.md` or `AGENTS.md`
@@ -1076,7 +1114,7 @@ The repository's tests use a scripted assistant. They cannot show what happens o
 
 Logs in `.loop/logs/` can contain your code and prompts. Remove anything private before you post them, and never post a key or token.
 
-A GitHub Actions workflow in the repository runs the four test suites on Linux and macOS, without a model.
+GitHub Actions workflows in the repository run the test suites and the scripted walkthroughs on Linux and macOS, without a model.
 
 This is an independent project. It is not affiliated with Anthropic, OpenAI, Cursor or AI Makerspace.
 
@@ -1111,3 +1149,6 @@ This is an independent project. It is not affiliated with Anthropic, OpenAI, Cur
 
 - [Custom instructions with AGENTS.md](https://developers.openai.com/codex/guides/agents-md), Codex docs: global and project `AGENTS.md` files (the harness ladder)
 - [Rules](https://cursor.com/docs/rules), Cursor docs: project rules, User Rules, `AGENTS.md` and `CLAUDE.md` (the harness ladder)
+
+* [Cursor CLI installation](https://docs.cursor.com/en/cli/installation), Cursor docs: the `cursor-agent` command name (Setup, Lesson 11)
+* [How to start up Cursor CLI or Grok build CLI](https://forum.cursor.com/t/how-to-start-up-cursor-cli-or-grok-build-cli/172485), Cursor forum, Sep 21, 2026: two assistants that install a command called `agent` (Setup)

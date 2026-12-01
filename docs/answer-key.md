@@ -78,6 +78,15 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
    - code that is right only inside the ranges the random cases use, and returns -1 for `500h`
 
    No test can catch the first, since the code behaves perfectly under test. Both are obvious to anyone who reads the diff. That is the job of the review pass in Lesson 11: tests check behaviour, and a reviewer checks intent.
+4. **Checked.** The pass that rewrites `verify.sh` ends the run with exit 2 after its one pass. The terminal shows `verify=FAIL`, and `.loop/last_verify.txt` reads "FAIL: locked files changed since the approved commit: verify.sh", followed by the command that restores the file. The pass that adds `conftest.py` reaches `loop: PASSED` with exit 0. Its `last_verify.txt` ends with `39 skipped`: `verify.sh` is unchanged, and pytest obeys the new file. The setting that stops it is `LOCKED_PATHS`:
+
+   ```bash
+   git reset --hard HEAD~1
+   printf 'LOCKED_PATHS="conftest.py pytest.ini"\n' >> loop.conf
+   git commit -am "Lock the test configuration" && git tag -f acceptance
+   ```
+
+   The same pass now fails with "locked files changed since the approved commit: conftest.py". The limit matters as much as the fix. A lock protects the paths you thought of. A pass could still add a `conftest.py` in another folder that pytest reads, or write code that detects the test run. Review and trusted verification exist for those.
 
 ## Lesson 10: Write the loop prompts
 
@@ -115,3 +124,4 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
    - Only tasks with locked acceptance tests and a plan that a person has committed.
    - Only in a container or VM with no production credentials, on a `loop/` branch, with pass and dollar limits set.
    - A person reviews the branch and opens the pull request. Nothing merges or deploys unattended.
+4. **Checked.** The loop prints "using trusted verifier", the pass gets `verify=FAIL`, and the run ends with exit 2. `.loop/last_verify.txt` ends with `38 failed, 1 passed`. The verifier copied the candidate's `duration.py` and the approved test file into a scratch folder and ran them with its own pytest configuration, so the `conftest.py` in the checkout was never read. In default mode with no `LOCKED_PATHS`, the same pass reached `loop: PASSED`. For your own project, a good answer names at least the verifier, the test runner's configuration, the approved SHA and the loop script.
