@@ -185,6 +185,9 @@ If you run any of these, please open a run report: see
   here was written fresh.
 - The workbook's [Sources](docs/workbook.md#sources) section lists the
   documentation each lesson relies on.
+- Thanks to Danilo Leão and BovControl for testing the no-account walkthrough
+  and sharing a scripted trial of the loop on a prompt-and-rules skill.
+  [BovControl](https://bovplatform.com/about)
 
 This is an independent project. It is not affiliated with Anthropic, OpenAI,
 Cursor or AI Makerspace.
