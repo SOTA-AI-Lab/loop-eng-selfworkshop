@@ -7,6 +7,8 @@ TPL="$KIT/skills/loop-setup/templates"
 FAKE_AGENT="bash $KIT/tests/fake_agent.sh"
 pass=0; failed=0
 
+# In an extra condition, never end a pipeline with "grep -q": it exits at the first
+# match, the command before it gets SIGPIPE, and under pipefail the check fails.
 check() {  # name, expected exit code, actual exit code, [extra condition]
   if [ "$2" = "$3" ] && { [ $# -lt 4 ] || eval "$4"; }; then
     echo "ok    $1"; pass=$((pass + 1))
@@ -33,7 +35,7 @@ commits() { git -C "$1" log --oneline | grep -c "$2" || true; }
 # --- Exits -------------------------------------------------------------------
 d=$(new_repo 3); run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "exit 0: passed after 3 passes" 0 $? "grep -q 'pass 3/10' $d.out && ! grep -q 'pass 4/' $d.out"
-check "the loop, not the assistant, commits each pass" 3 "$(commits "$d" 'loop(build) pass')" "git -C $d log --oneline | grep -q 'tick one task \[verify: pass\]'"
+check "the loop, not the assistant, commits each pass" 3 "$(commits "$d" 'loop(build) pass')" "git -C $d log --oneline | grep 'tick one task \[verify: pass\]' >/dev/null"
 
 d=$(new_repo 3); run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 2
 check "exit 2: budget exhausted after 2 passes" 2 $?
@@ -77,7 +79,7 @@ check "review adds a task, the loop builds it, a second review passes" 0 $? "gre
 
 d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=meddler $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
-check "a reviewer that edits code is set aside, not committed" 0 $? "[ \"\$(cat $d/app.txt)\" = app ] && git -C $d stash list | grep -q 'reviewer edits'"
+check "a reviewer that edits code is set aside, not committed" 0 $? "[ \"\$(cat $d/app.txt)\" = app ] && git -C $d stash list | grep 'reviewer edits' >/dev/null"
 
 # --- Time limit ----------------------------------------------------------------
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then

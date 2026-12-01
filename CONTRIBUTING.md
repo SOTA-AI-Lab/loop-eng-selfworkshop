@@ -54,6 +54,9 @@ Then:
 
 - Shell scripts run on macOS's bash 3.2 and on Linux. No GNU-only flags
   (`sed -i`, `readlink -f`), and no assumption that `timeout` exists.
+- Under `set -o pipefail`, do not end a pipeline with `grep -q` or `head`: the
+  command before it can be killed by SIGPIPE and fail the whole line. Send
+  `grep` to `/dev/null` instead.
 - Part 1 uses the Python standard library only, Python 3.10 or later.
 - Skills keep to `name` and `description` in their frontmatter, so one file
   works in Claude Code, Codex and Cursor.

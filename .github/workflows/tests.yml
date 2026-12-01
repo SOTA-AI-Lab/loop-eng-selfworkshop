@@ -26,6 +26,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install pytest
         run: python3 -m pip install pytest
+      - name: Install coreutils on macOS (gtimeout, as the workbook's setup does)
+        if: runner.os == 'macOS'
+        run: brew install coreutils
       - name: Versions
         run: |
           bash --version | head -n 1
