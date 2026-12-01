@@ -7,7 +7,7 @@ lists the information needed for new reports.
 
 ## Scripted paths
 
-The automated matrix runs 111 tests on Linux and macOS, plus the
+The automated matrix runs 118 tests on Linux and macOS, plus the
 [structured-skill walkthrough](../coding_loop_kit/skill_example/README.md)
 and the [Node walkthrough](../coding_loop_kit/node_example/README.md).
 The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
@@ -65,6 +65,24 @@ the repo-local skills, and model `gpt-6.2-sol`.
 | `$loop-spec` | Wrote a specification and runnable tests. All 13 passed for a correct implementation. An unchanged starter, a constant result, an examples-only lookup, and a version that accepted invalid inputs all failed. |
 
 The Part 1 model scripts remain optional exercises.
+
+## Adding a live record
+
+`coding_loop_kit/live_check.sh` produces the evidence a row in the table
+above needs. It runs the duration fixture through one preset and checks the
+result itself: the tests pass at the final commit, the review receipt is
+`clean` for that commit, the approved files are unchanged and the checkout
+is clean.
+
+```bash
+bash coding_loop_kit/live_check.sh claude --flags   # free: the preset's flags against the CLI's help text
+bash coding_loop_kit/live_check.sh claude           # calls the model
+bash coding_loop_kit/live_check.sh codex
+ALLOW_FORCE=1 bash coding_loop_kit/live_check.sh cursor   # in a container or VM only
+```
+
+The script itself is tested with a stub in place of the assistant. Its first
+run against each real CLI is still to come, like the runs it records.
 
 ## Not yet covered by a live run
 

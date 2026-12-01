@@ -130,6 +130,61 @@ check "add-to-repo: an existing loop.conf is kept, with a note to set the folder
 d=$(new_repo); (cd "$d" && ACCEPTANCE_DIR=../elsewhere bash "$KIT/add-to-repo.sh" > "$d.add" 2>&1); rc=$?
 check "add-to-repo refuses a folder outside the repository and copies nothing" "[ $rc -eq 1 ] && grep -q 'ACCEPTANCE_DIR must be a folder inside' $d.add && [ ! -e $d/loop.sh ]"
 
+# --- live_check.sh: the record of a run with a real assistant -----------------
+# The stubs come first on PATH, so these tests never reach a real assistant.
+lc="$(mktemp -d)"; mkdir "$lc/bin"
+cat > "$lc/bin/claude" <<STUB
+#!/usr/bin/env bash
+case "\${1:-}" in
+  --version) echo "9.9.9 (Claude Code stub)"; exit 0 ;;
+  --help)
+    printf '%s\n' '  -p, --print                   Print the response and exit' '  --output-format <format>' \
+      '  --permission-mode <mode>' '  --allowedTools, --allowed-tools <tools...>' '  --max-turns <n>' \
+      '  --max-budget-usd <amount>' | grep -v -- "\${STUB_DROP:-no-such-flag}"
+    exit 0 ;;
+esac
+exec bash "$KIT/tests/fake_live_agent.sh"
+STUB
+printf '#!/bin/sh\necho "2026.11.30-stub"\n' > "$lc/bin/cursor-agent"
+chmod +x "$lc/bin/claude" "$lc/bin/cursor-agent"
+live() { PATH="$lc/bin:$PATH" bash "$KIT/live_check.sh" "$@" > "$lc/out" 2>&1; }
+
+live; rc=$?
+check "live_check without an assistant prints its usage" "[ $rc -eq 1 ] && grep -q 'live_check.sh claude --flags' $lc/out"
+
+live claude --flags; rc=$?
+check "live_check --flags: every flag of the preset is found in the help text" "[ $rc -eq 0 ] && [ \"\$(grep -c '^  ok ' $lc/out)\" = 6 ] && grep -q '9.9.9 (Claude Code stub)' $lc/out"
+STUB_DROP=--max-turns live claude --flags; rc=$?
+check "live_check --flags: a flag missing from the help text is reported" "[ $rc -eq 1 ] && grep -q '^  MISSING  --max-turns' $lc/out && [ \"\$(grep -c '^  ok ' $lc/out)\" = 5 ]"
+
+live cursor; rc=$?
+check "live_check refuses the Cursor preset until you say it runs in a container or VM" "[ $rc -eq 1 ] && grep -q 'container or VM' $lc/out && ! grep -q 'planning' $lc/out"
+
+python3 - "$KIT" <<'PY'
+import re, sys
+kit = sys.argv[1]
+loop = open(f"{kit}/skills/loop-setup/templates/loop.sh").read()
+live = open(f"{kit}/live_check.sh").read()
+same = True
+for name in ("claude", "codex", "cursor"):
+    preset = re.search(rf"^    {name}\)\s+echo (.*) ;;$", loop, re.M).group(1)
+    passed = set(re.findall(r"(?<![\w-])(--?[A-Za-z][A-Za-z-]*)", preset))
+    listed = set(re.search(rf'^    {name}\)\s+echo "(.*)" ;;$', live, re.M).group(1).split())
+    if passed != listed:
+        print(f"{name}: the preset passes {sorted(passed)}, live_check lists {sorted(listed)}")
+        same = False
+sys.exit(0 if same else 1)
+PY
+check "live_check lists exactly the flags the presets in loop.sh pass" "[ $? -eq 0 ]"
+
+# A whole run through the claude preset, with the stub as the assistant. AGENT_CMD=false
+# would fail every pass if the check used it instead of the preset.
+FAKE_COST=0 AGENT_CMD=false live claude --passes 3; rc=$?
+check "live_check: a run through the preset passes and prints its record" "[ $rc -eq 0 ] && grep -q '^| Result | PASSED |' $lc/out && grep -q '39 passed' $lc/out && grep -q 'clean, for the final commit' $lc/out && grep -q '^| Assistant | claude: 9.9.9' $lc/out && grep -q '^| Approved tests and locked files | unchanged |' $lc/out && ! grep -q 'scratch project and its logs' $lc/out"
+
+FAKE_COST=0 FAKE_LIVE_BUILD=stuck live claude --passes 2; rc=$?
+check "live_check: a run that does not pass says why and keeps its logs" "[ $rc -eq 1 ] && grep -q '^| Result | FAILED: the build exited 2; the check fails at the final commit' $lc/out && grep -q 'scratch project and its logs are in' $lc/out"
+
 echo
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

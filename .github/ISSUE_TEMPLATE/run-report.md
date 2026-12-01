@@ -8,6 +8,9 @@ labels: run-report
 Reports from real assistants help verify the preset and skill instructions.
 Redact credentials, private code, and prompts before sharing logs.
 
+If you ran `bash coding_loop_kit/live_check.sh <assistant>`, paste its record
+here, add the model, and skip the fields the record already answers.
+
 **Machine**
 
 - Operating system and version:

@@ -889,6 +889,8 @@ touch .loop/STOP                              # from another terminal: stop afte
 
 Set `AGENT_CMD` for a CLI that reads instructions on stdin and can work in the checkout. The tool documentation covers the preset flags. [Claude Code](https://code.claude.com/docs/en/headless), [Codex](https://learn.chatgpt.com/docs/non-interactive-mode), [Cursor](https://cursor.com/docs/cli/headless)
 
+**Check the preset before your first real build.** These CLIs change often. `bash coding_loop_kit/live_check.sh claude --flags` (or `codex`, or `cursor`) costs nothing: it looks up each flag the preset passes in the help text of the version you have. Without `--flags`, the script runs the example through plan, build and review with your assistant, checks the result itself and prints a record. That run calls the model. The Claude Code run in the [validation records](validation.md) reported about $0.34. For Cursor, run it in a container or VM and add `ALLOW_FORCE=1`. If the record says FAILED, fix the preset in `loop.sh` before you trust the loop with your own project, and send the record as a run report.
+
 The Python watchdog limits each assistant pass with `PASS_TIMEOUT` (30 minutes by default) and each verification with `VERIFY_TIMEOUT` (5 minutes). `RUN_TIMEOUT` (60 minutes) bounds both against the time remaining for the entire run.
 
 **/goal** keeps one Claude Code session working until a condition holds. After each turn, a small, fast model reads the conversation and judges whether the condition is met. It does not run commands itself, so the condition must name a check whose output Claude will show:

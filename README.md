@@ -103,7 +103,7 @@ installs all of them.
 git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
 cd loop_workshop
 bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 65 passed, 0 failed
-bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 27 passed, 0 failed
+bash coding_loop_kit/tests/test_tools.sh     # the setup and kit tools: 34 passed, 0 failed
 
 cd /path/to/your/repository
 bash /path/to/loop_workshop/check_setup.sh                    # checks the live assistant setup from this project
@@ -152,7 +152,7 @@ Each rung is useful without the next. You can stop at any rung.
 
 ## What has been tested, and what has not
 
-Tested without a model: 111 automated tests and two scripted walkthroughs.
+Tested without a model: 118 automated tests and two scripted walkthroughs.
 GitHub Actions runs them on Linux for every push and pull request. A second
 workflow runs them on macOS (bash 3.2). It is separate because hosted Mac
 runners are not always available, and a missing runner should not hide the
@@ -162,7 +162,7 @@ state of the code.
 python3 -m pytest -q                         # 11 passed: the Part 1 loop and the Lesson 7 script's own logic
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
 bash coding_loop_kit/tests/test_loop.sh      # 65 passed: loop.sh, the file lock, verifier, presets, installer, example
-bash coding_loop_kit/tests/test_tools.sh     # 27 passed: setup check, harness check, and installer
+bash coding_loop_kit/tests/test_tools.sh     # 34 passed: setup check, harness check, installer, and the live check with a stub
 bash coding_loop_kit/skill_example/run.sh    # scripted Markdown skill walkthrough
 bash coding_loop_kit/node_example/run.sh     # scripted walkthrough on a Node project
 ```
@@ -170,6 +170,15 @@ bash coding_loop_kit/node_example/run.sh     # scripted walkthrough on a Node pr
 The [validation records](docs/validation.md) list the live CLI and skill
 checks separately. To add a versioned run report, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+To check a preset against the assistant on your own machine, use the live
+check. The first command is free. The second calls the model and prints a
+record you can paste into a run report:
+
+```bash
+bash coding_loop_kit/live_check.sh claude --flags   # or codex, or cursor
+bash coding_loop_kit/live_check.sh claude
+```
 
 Not yet done by anyone outside this project: the Lesson 13 capstone on their
 own repository with a live assistant. If you do it, a

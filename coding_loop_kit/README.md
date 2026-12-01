@@ -15,11 +15,12 @@ paths tested with real assistants.
 | install-skills.sh | Copies the skills to where your assistant looks |
 | harness_check.sh | Read-only: reports which rungs of the harness ladder a repository has, and the next one to add |
 | add-to-repo.sh | Copies the loop files into a repository without a skill; never overwrites, never commits |
+| live_check.sh | Checks a preset against the assistant on your machine and prints a record for a run report |
 | example/ | A small Python project already set up, ready for ./loop.sh plan |
 | [node_example/](node_example/README.md) | A Node project and a scripted walkthrough: the same loop with `npm test` as the check |
 | [skill_example/](skill_example/README.md) | A scripted walkthrough that improves structured rules in a Markdown skill |
 | trusted/ | Reference external verifier for the duration example |
-| tests/ | 65 loop and verifier tests and 27 setup and kit tool tests |
+| tests/ | 65 loop and verifier tests and 34 setup and kit tool tests |
 
 ## Install the skills
 
@@ -194,10 +195,31 @@ Set `AGENT` in loop.conf or the environment. Each preset is one fresh session pe
 Any other CLI: `AGENT_CMD='<command that reads the prompt on stdin>' ./loop.sh build 10`.
 Use a second model as reviewer with `REVIEW_AGENT_CMD`.
 
+### Check a preset on your machine
+
+These tools change often, and the tests here use a scripted assistant. Two
+commands tell you whether a preset still fits the version you have:
+
+    bash live_check.sh claude --flags    # free: are the preset's flags in the CLI's help text?
+    bash live_check.sh claude            # calls the model: plan, build and review on the example
+
+Use `codex` or `cursor` in place of `claude`. The full run copies the example
+to a scratch folder, runs the loop through the preset, then checks the result
+itself: the tests pass at the final commit, the review receipt is `clean` for
+that commit, the approved files are unchanged and the checkout is clean. It
+prints a record with versions, settings and the loop's status lines, and no
+prompt, code or credentials. Paste it into a "Run report" issue.
+
+The full run spends money or quota. The Claude Code run in
+[docs/validation.md](../docs/validation.md) reported about $0.34. It stops at
+`MAX_USD` (4 here) and after `--passes` build passes (5). For Cursor, run it
+in a container or VM and add `ALLOW_FORCE=1`, because the preset runs every
+action without asking.
+
 ## Test the kit
 
     bash tests/test_loop.sh        # expect: 65 passed, 0 failed
-    bash tests/test_tools.sh       # expect: 27 passed, 0 failed
+    bash tests/test_tools.sh       # expect: 34 passed, 0 failed
     bash skill_example/run.sh      # expect: 6 skill cases passed
     bash node_example/run.sh       # expect: 15 Node tests passed (needs Node 18 or later)
 
