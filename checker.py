@@ -53,15 +53,23 @@ class CheckResult:
 
 
 def _random_cases(n: int = 20) -> list[tuple[str, int]]:
-    """Fresh cases on every run, so a lookup table of known answers fails."""
+    """Fresh cases on every run, so a lookup table of known answers fails.
+
+    A random case never has the same answer as a fixed example. Otherwise a
+    solution that always returns 3600 would now and then score an extra point
+    by luck, and the loop would count that luck as progress.
+    """
     rng = random.SystemRandom()
+    fixed_answers = {expected for _, expected in VALUE_CASES}
     cases = []
-    for _ in range(n):
+    while len(cases) < n:
         h, m, s = rng.randint(0, 99), rng.randint(0, 999), rng.randint(0, 9999)
         parts = [(h, "h"), (m, "m"), (s, "s")]
         chosen = [p for p in parts if rng.random() < 0.7] or [parts[2]]
         text = rng.choice(["", " "]).join(f"{v}{u}" for v, u in chosen)
         expected = sum(v * {"h": 3600, "m": 60, "s": 1}[u] for v, u in chosen)
+        if expected in fixed_answers:
+            continue
         cases.append((text, expected))
     return cases
 
