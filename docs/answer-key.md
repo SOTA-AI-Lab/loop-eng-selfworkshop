@@ -72,7 +72,7 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 ## Lesson 9: Specs and acceptance tests the agent cannot game
 
 1. **Open.** One to three is typical, and they are usually qualities: "clear error messages", "performant", "secure". If none moved, check that every remaining criterion has an exact value. If most moved, the feature is not ready for a loop yet.
-2. **Checked.** `./verify.sh` exits 1, and its first line reads: "FAIL: tests/acceptance changed since \<commit>. Restore it with: git checkout \<commit> -- tests/acceptance". After the restore it exits 0 again. The check compares the folder with the tagged commit, so new and deleted files are caught too.
+2. **Checked.** `./verify.sh` exits 1, and its first line reads: "FAIL: tests/acceptance is missing or changed since \<commit>. Restore it with: git checkout \<commit> -- tests/acceptance". After the restore it exits 0 again. The check compares the folder with the tagged commit, so new and deleted files are caught too.
 3. **Checked.** Two attacks get through the example's tests:
    - code that is right only while pytest is running (`if "pytest" in sys.modules`) and returns 0 otherwise
    - code that is right only inside the ranges the random cases use, and returns -1 for `500h`

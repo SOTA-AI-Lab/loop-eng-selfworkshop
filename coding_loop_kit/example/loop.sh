@@ -13,11 +13,13 @@
 #   - stops with a reason you can act on (exit codes below)
 #
 # Exit codes
-#   0  passed (build: verify passes, no open tasks, review added nothing)
+#   0  passed (build: approved tests intact, verify passes, no open tasks,
+#              and review passed if enabled)
 #   2  budget exhausted (passes or dollars)
 #   3  no progress for PATIENCE passes
 #   4  stopped by operator (touch .loop/STOP to stop after the current pass)
 #   5  needs approval (a pass wrote its question to .loop/NEEDS_APPROVAL)
+#   6  review failed (see the review logs)
 #   1  setup error
 #
 # Settings: environment variables, or loop.conf in the repository root
@@ -52,6 +54,29 @@ PASS_TIMEOUT="${PASS_TIMEOUT:-1800}"
 VERIFY_CMD="${VERIFY_CMD:-./verify.sh}"
 PLAN="IMPLEMENTATION_PLAN.md"
 PROMPT_FILE="PROMPT_${MODE}.md"
+ACCEPTANCE_DIR="tests/acceptance"
+REVIEW_PROMPT="PROMPT_review.md"
+REVIEW_ENABLED=0
+if ! [ "$MAX_REVIEWS" -ge 0 ] 2>/dev/null; then
+  die "MAX_REVIEWS must be a nonnegative integer"
+fi
+if [ "$MAX_REVIEWS" -gt 0 ] && [ -f "$REVIEW_PROMPT" ]; then REVIEW_ENABLED=1; fi
+
+check_acceptance() {
+  local tagged status
+  tagged="$(git rev-parse -q --verify 'refs/tags/acceptance^{commit}' || true)"
+  if [ "$tagged" != "$APPROVED_ACCEPTANCE" ]; then
+    echo "FAIL: the acceptance tag moved or is missing. Restore the approved tag before retrying."
+    return 1
+  fi
+  if [ ! -d "$ACCEPTANCE_DIR" ] ||
+     ! git diff --quiet "$APPROVED_ACCEPTANCE" -- "$ACCEPTANCE_DIR" ||
+     ! status="$(git status --porcelain --untracked-files=all -- "$ACCEPTANCE_DIR")" ||
+     [ -n "$status" ]; then
+    echo "FAIL: $ACCEPTANCE_DIR is missing or changed since the approved acceptance commit."
+    return 1
+  fi
+}
 
 # One pass = one fresh, non-interactive session. Each preset reads the prompt on stdin.
 preset() {
@@ -101,9 +126,6 @@ if [ -e .loop/NEEDS_APPROVAL ]; then
   exit 5
 fi
 
-# The commit the run started from. verify.sh uses it to refuse edits to acceptance tests.
-export LOOP_BASE="${LOOP_BASE:-$(git rev-parse -q --verify HEAD || true)}"
-
 count_tasks() {  # $1: ' ' for open tasks, 'xX' for done tasks
   [ -f "$PLAN" ] || { echo 0; return; }
   grep -c "^- \[[$1]\]" "$PLAN" || true
@@ -142,12 +164,37 @@ run_pass() {  # $1 prompt file, $2 log label, $3 command
 }
 
 checkpoint() {  # commit whatever the pass left in the working tree
-  git add -A
+  git add -A || return 1
   git diff --cached --quiet && return 0
   git commit -q -m "$1"
 }
 
+stash_review_edits() {
+  local status
+  status="$(git status --porcelain)" || return 1
+  if [ -n "$status" ]; then
+    git stash push -q --include-untracked -m "loop: reviewer edits set aside (review $reviews)" || return 1
+    echo "loop: reviewer edits set aside in git stash"
+  fi
+}
+
+report_approval() {
+  echo "loop: NEEDS APPROVAL. The pass stopped to ask:"
+  sed 's/^/  /' .loop/NEEDS_APPROVAL
+  echo "loop: answer it in the spec or the plan, delete .loop/NEEDS_APPROVAL, then run again."
+  exit 5
+}
+
 if [ "$MODE" = build ]; then
+  # Resolve the approved commit once. Keep this check independent of VERIFY_CMD.
+  APPROVED_ACCEPTANCE="$(git rev-parse -q --verify 'refs/tags/acceptance^{commit}')" ||
+    die "missing acceptance tag. Review and commit $ACCEPTANCE_DIR, then run: git tag -f acceptance"
+  readonly APPROVED_ACCEPTANCE
+  if ! git ls-tree -r "$APPROVED_ACCEPTANCE" -- "$ACCEPTANCE_DIR" |
+    awk '/^100[0-9]+ blob / && !/\/\.(gitkeep|gitignore)"?$/ { found=1 } END { exit !found }'; then
+    die "the acceptance tag must contain approved files in $ACCEPTANCE_DIR. Commit the tests and update the tag."
+  fi
+  check_acceptance || exit 1
   if [ "$(count_tasks ' ')" -eq 0 ] && [ "$(count_tasks xX)" -eq 0 ]; then
     die "$PLAN has no tasks. Run ./loop.sh plan first."
   fi
@@ -177,36 +224,53 @@ for ((pass = 1; pass <= MAX_PASSES; pass++)); do
     fi
   else
     # The loop's own check. The pass saying "Complete" counts for nothing.
-    if bash -c "$VERIFY_CMD" > .loop/last_verify.txt 2>&1; then ok=1; else ok=0; fi
+    if { check_acceptance && bash -c "$VERIFY_CMD" && check_acceptance; } > .loop/last_verify.txt 2>&1; then
+      ok=1
+    else
+      ok=0
+    fi
     msg="$(head -n 1 .loop/commit_msg.txt 2>/dev/null || true)"; rm -f .loop/commit_msg.txt
-    checkpoint "loop(build) pass $pass: ${msg:-no summary} [verify: $([ "$ok" -eq 1 ] && echo pass || echo FAIL)]"
+    checkpoint "loop(build) pass $pass: ${msg:-no summary} [verify: $([ "$ok" -eq 1 ] && echo pass || echo FAIL)]" ||
+      die "could not commit the build pass"
     done_n=$(count_tasks xX); open=$(count_tasks ' ')
     echo "loop: verify=$([ "$ok" -eq 1 ] && echo pass || echo FAIL) done=$done_n open=$open spent=\$$spent"
 
-    if [ -e .loop/NEEDS_APPROVAL ]; then
-      echo "loop: NEEDS APPROVAL. The pass stopped to ask:"
-      sed 's/^/  /' .loop/NEEDS_APPROVAL
-      echo "loop: answer it in the spec or the plan, delete .loop/NEEDS_APPROVAL, then run again."
-      exit 5
-    fi
+    if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
 
     if [ "$ok" -eq 1 ] && [ "$open" -eq 0 ]; then
       # Review with fresh context before declaring success. The reviewer may only add tasks.
-      if [ -f PROMPT_review.md ] && [ "$reviews" -lt "$MAX_REVIEWS" ]; then
+      if [ "$REVIEW_ENABLED" -eq 1 ]; then
+        if [ "$reviews" -ge "$MAX_REVIEWS" ]; then
+          echo "loop: BUDGET EXHAUSTED ($MAX_REVIEWS reviews); another review is required"
+          exit 2
+        fi
+        if [ ! -f "$REVIEW_PROMPT" ]; then
+          echo "loop: REVIEW FAILED: $REVIEW_PROMPT is missing" >&2
+          exit 6
+        fi
         reviews=$((reviews + 1))
         echo "loop: review $reviews/$MAX_REVIEWS (fresh context)"
-        review_base="$(git rev-parse -q --verify refs/tags/acceptance || true)"
-        git diff "${review_base:-$LOOP_BASE}" HEAD > .loop/review.diff 2>/dev/null || true
-        run_pass PROMPT_review.md "review-$reviews" "$REVIEW_AGENT_CMD"
-        git commit -q -m "loop(review) $reviews: findings" -- "$PLAN" >/dev/null 2>&1 || true
-        if [ -n "$(git status --porcelain)" ]; then
-          git stash push -q --include-untracked -m "loop: reviewer edits set aside (review $reviews)" \
-            && echo "loop: the reviewer changed files other than the plan; set aside in git stash"
+        git diff "$APPROVED_ACCEPTANCE" HEAD > .loop/review.diff || die "could not prepare the review diff"
+        run_pass "$REVIEW_PROMPT" "review-$reviews" "$REVIEW_AGENT_CMD"
+        if [ "$pass_status" -ne 0 ] || [ ! -f "$PLAN" ]; then
+          stash_review_edits || die "could not set aside failed reviewer edits"
+          if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
+          echo "loop: REVIEW FAILED: see $pass_log.err and $pass_log.out" >&2
+          exit 6
         fi
+        if ! git diff --quiet HEAD -- "$PLAN"; then
+          git commit -q -m "loop(review) $reviews: findings" -- "$PLAN" || die "could not commit review findings"
+        fi
+        stash_review_edits || die "could not set aside reviewer edits"
+        if [ -e .loop/NEEDS_APPROVAL ]; then report_approval; fi
         open=$(count_tasks ' ')
         [ "$open" -eq 0 ] || echo "loop: review added $open task(s), spent \$$spent"
       fi
-      if [ "$open" -eq 0 ]; then echo "loop: PASSED"; exit 0; fi
+      if [ "$open" -eq 0 ]; then
+        check_acceptance >> .loop/last_verify.txt 2>&1 || die "approved acceptance tests failed the final check. Read .loop/last_verify.txt"
+        echo "loop: PASSED"
+        exit 0
+      fi
     fi
 
     score=$((done_n * 2 + ok))   # a finished task, or a failing check fixed, is progress

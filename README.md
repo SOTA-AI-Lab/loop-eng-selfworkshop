@@ -3,8 +3,8 @@
 [![tests](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests.yml/badge.svg)](https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop/actions/workflows/tests.yml)
 
 Build the harness around your coding assistant one piece at a time: an
-instruction file, one check command, acceptance tests the assistant cannot
-edit, a loop that stops on a condition, and a reviewer that did not write the
+instruction file, one check command, an approved snapshot of acceptance
+tests, a loop that stops on a condition, and a reviewer that did not write the
 code. It works with Claude Code, Codex and Cursor, and with any assistant that
 has a command-line mode.
 
@@ -30,7 +30,7 @@ installs all of them.
 git clone https://github.com/SOTA-AI-Lab/loop-eng-selfworkshop.git loop_workshop
 cd loop_workshop
 bash check_setup.sh                          # is this machine ready? prints the fix for anything missing
-bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 25 passed, 0 failed
+bash coding_loop_kit/tests/test_loop.sh      # the loop's own tests: 32 passed, 0 failed
 
 cd /path/to/your/repository
 bash /path/to/loop_workshop/coding_loop_kit/harness_check.sh   # read-only: which rung are you on?
@@ -55,7 +55,7 @@ Each rung is useful without the next. You can stop at any rung.
 | --- | --- | --- | --- |
 | 1 | An instruction file: `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/*.mdc` | Every session starts with your commands and rules | 6 |
 | 2 | One check command: an executable `verify.sh` that runs your real tests | One definition of "acceptable", for people and assistants | 8 |
-| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | The assistant cannot pass by editing the tests | 3 and 9 |
+| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | A successful build must preserve the approved tests | 3 and 9 |
 | 4 | A loop with exits: `loop.sh` with its plan and build prompts | Unattended passes that stop on a condition | 4, 10 and 11 |
 | 5 | A fresh-context review: `PROMPT_review.md` | A reviewer that did not write the code | 10 and 11 |
 | 6 | No file: a sandbox, a budget and a rule for who reviews | Runs you can leave alone | 12 |
@@ -76,14 +76,14 @@ Each rung is useful without the next. You can stop at any rung.
 
 ## What has been tested, and what has not
 
-Tested without a model: 51 automated tests. The GitHub Actions workflow in this
+Tested without a model: 58 automated tests. The GitHub Actions workflow in this
 repository runs them on Linux and on macOS (bash 3.2) for every push and pull
 request.
 
 ```bash
 python3 -m pytest -q                         # 7 passed: the Part 1 loop
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
-bash coding_loop_kit/tests/test_loop.sh      # 25 passed: loop.sh, verify.sh, the installer, the example
+bash coding_loop_kit/tests/test_loop.sh      # 32 passed: loop.sh, verify.sh, the installer, the example
 bash coding_loop_kit/tests/test_tools.sh     # 11 passed: harness_check.sh, add-to-repo.sh
 ```
 

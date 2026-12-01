@@ -24,7 +24,7 @@ Run all four test suites from the repository root. None of them calls a model.
 
     python3 -m pytest -q                         # 7 passed
     python3 -m pytest -q answers/                # 8 passed
-    bash coding_loop_kit/tests/test_loop.sh      # 25 passed, 0 failed
+    bash coding_loop_kit/tests/test_loop.sh      # 32 passed, 0 failed
     bash coding_loop_kit/tests/test_tools.sh     # 11 passed, 0 failed
 
 If you change what the loop does, add a test for it in

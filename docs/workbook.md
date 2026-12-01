@@ -35,7 +35,7 @@ This workbook calls that folder `loop_workshop`. Part 1 is the Python files at i
 | 1 | 2 | Writing a spec | `specs/<topic>.md` for a real task | 30 min |
 | 1 | 3 | Attacking your checker | First acceptance tests, attacked by hand | 45 min |
 | 1 | 4 | A harness with three exits | `loop.conf` with your budget; one headless pass with your assistant | 40 min |
-| 1 | 5 | Scripted agents | The kit's 25 tests passing on your machine | 30 min |
+| 1 | 5 | Scripted agents | The kit's 32 tests passing on your machine | 30 min |
 | 1 | 6 | Memory between runs | `AGENTS.md` with your real commands | 40 min |
 | 1 | 7 | The same loop in a framework (optional) | A map of your assistant's built-in loop features | 40 min |
 | 2 | 8 | Set up a loop in a repository | `loop.sh`, `verify.sh` and the prompts, filled in by the `loop-setup` skill | 30 min |
@@ -144,7 +144,7 @@ bash check_setup.sh
 
 The script looks at each item above, changes nothing, and prints the exact fix for anything missing.
 
-**Checkpoint.** The last line of `check_setup.sh` starts with "Ready". Then `bash coding_loop_kit/tests/test_loop.sh` ends with `25 passed, 0 failed`.
+**Checkpoint.** The last line of `check_setup.sh` starts with "Ready". Then `bash coding_loop_kit/tests/test_loop.sh` ends with `32 passed, 0 failed`.
 
 **What differs between the two systems.**
 
@@ -154,7 +154,7 @@ The script looks at each item above, changes nothing, and prints the exact fix f
 | Shell profile for PATH changes | `~/.zshrc` | `~/.bashrc` |
 | Time limit for a hung pass | `gtimeout`, from `brew install coreutils` | `timeout`, built in |
 | bash | Version 3.2 is included; the scripts avoid newer features | Version 4 or 5 |
-| Tested when this was written | Partly. All 51 tests pass on macOS in the repository's CI. The install steps and the setup check were not run on a Mac | Yes |
+| Tested when this was written | Partly. The offline suites run on macOS in the repository's CI. The install steps and the setup check were not run on a Mac | Yes |
 
 If something fails on a Mac, run `check_setup.sh` and the kit tests first. Their output names what to fix.
 
@@ -166,7 +166,7 @@ A harness is built in rungs, and each rung is useful without the next. Find the 
 | --- | --- | --- | --- | --- |
 | 1 | An instruction file: `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/*.mdc` | Every session starts with your commands and rules | [6](#lesson-6-memory-and-a-real-model) | Fill in the `AGENTS.md` template |
 | 2 | One check command: an executable `verify.sh` that runs your real tests | One definition of "acceptable", for people and assistants | [8](#lesson-8-set-up-a-loop-in-a-repository) | `add-to-repo.sh`, then put your commands in `verify.sh` |
-| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | The assistant cannot pass by editing the tests | [3](#lesson-3-checkers-and-attacking-them) and [9](#lesson-9-specs-and-acceptance-tests-the-agent-cannot-game) | The `loop-spec` skill, then `git tag -f acceptance` |
+| 3 | Locked acceptance tests: `tests/acceptance/` and the git tag `acceptance` | A successful build must preserve the approved tests | [3](#lesson-3-checkers-and-attacking-them) and [9](#lesson-9-specs-and-acceptance-tests-the-agent-cannot-game) | The `loop-spec` skill, then `git tag -f acceptance` |
 | 4 | A loop with exits: `loop.sh` with its plan and build prompts | Unattended passes that stop on a condition | [4](#lesson-4-a-harness-with-three-exits), [10](#lesson-10-write-the-loop-prompts) and [11](#lesson-11-run-it-three-ways) | `add-to-repo.sh` or the `loop-setup` skill |
 | 5 | A fresh-context review: `PROMPT_review.md` | A reviewer that did not write the code | [10](#lesson-10-write-the-loop-prompts) and [11](#lesson-11-run-it-three-ways) | Copy the template |
 | 6 | No file: a sandbox, a budget and a rule for who reviews | Runs you can leave alone | [12](#lesson-12-operate-and-tune-it) | Decide, then write the rule in `AGENTS.md` |
@@ -463,7 +463,7 @@ The first score varies a little between runs because of the random cases. One sc
 bash coding_loop_kit/tests/test_loop.sh
 ```
 
-**Checkpoint.** The last line reads `25 passed, 0 failed`. A failure means your shell, git or Python differs from what the loop expects. Fix that before you add a model.
+**Checkpoint.** The last line reads `32 passed, 0 failed`. A failure means your shell, git or Python differs from what the loop expects. Fix that before you add a model.
 
 ## Lesson 6: Memory, and a real model
 
@@ -556,16 +556,21 @@ flowchart LR
     end
     files --> AS["Your assistant:<br/>a fresh session, one task"]
     AS --> D["Pass ends:<br/>changes on disk"]
-    D --> V["loop.sh runs verify.sh"]
+    D --> V["loop.sh checks approved tests<br/>and runs verify.sh"]
     V --> C["loop.sh commits the pass"]
-    C --> Q{"verify.sh passes and<br/>no open tasks?"}
+    C --> Q{"Checks pass and<br/>no open tasks?"}
     Q -- no --> N["Next pass, unless the budget<br/>or the patience has run out"]
-    Q -- yes --> R["Fresh-context review,<br/>then exit 0"]
+    Q -- yes --> R{"Review configured?"}
+    R -- no --> OK["Exit 0"]
+    R -- yes --> RV["Fresh-context review"]
+    RV -- no findings --> OK
+    RV -- findings --> N
+    RV -- error or timeout --> ERR["Exit 6"]
 ```
 
 *One build pass: files in, commit out, the loop checks*
 
-The agent never decides that the work is done. Only `verify.sh`, run by the loop after every pass, can end it with success.
+The loop decides when the work is done. It checks the approved tests, runs `verify.sh`, checks for open tasks and requires a successful review with no findings when review is configured.
 
 The kit is the `coding_loop_kit` folder in the companion code. Every Part 1 idea has a concrete file:
 
@@ -573,12 +578,12 @@ The kit is the `coding_loop_kit` folder in the companion code. Every Part 1 idea
 | --- | --- |
 | The six Agent Loop steps (Lesson 0) | `PROMPT_build.md` for each pass; `PROMPT_review.md` for a separate reviewer |
 | Spec with checkable criteria (Lesson 2) | `specs/<topic>.md`, sharpened with the `loop-spec` skill |
-| Checker that resists gaming (Lesson 3) | `tests/acceptance/`, locked with a git tag and run by `verify.sh` |
-| Harness with three exits (Lesson 4) | `loop.sh`: exit 0 passed, 2 budget, 3 no progress, plus 5 needs approval |
-| Scripted agents (Lesson 5) | `tests/fake_agent.sh` and `tests/test_loop.sh`, 25 tests |
+| Checker that resists gaming (Lesson 3) | `tests/acceptance/`, checked against the approval pinned by `loop.sh` and run by `verify.sh` |
+| Harness with three exits (Lesson 4) | `loop.sh`: exit 0 passed, 2 budget, 3 no progress, plus 5 needs approval and 6 reviewer error |
+| Scripted agents (Lesson 5) | `tests/fake_agent.sh` and `tests/test_loop.sh`, 32 tests |
 | Read-only notes (Lesson 6) | `.loop/last_verify.txt`, written by the loop; learnings in `AGENTS.md` |
 
-**What was tested.** `loop.sh`, `verify.sh`, the installer and the example project, with a scripted assistant in 25 tests. Three of them use stand-ins for `claude`, `codex` and `agent` to check that each preset hands over the prompt the way that tool's documentation describes. **Not tested:** the skills and real runs of the three assistants, because the environment that built the kit had no model access. Check flags against each tool's `--help`.
+**What was tested.** `loop.sh`, `verify.sh`, the installer and the example project, with a scripted assistant in 32 tests. Three of them use stand-ins for `claude`, `codex` and `agent` to check that each preset hands over the prompt the way that tool's documentation describes. **Not tested:** the skills and real runs of the three assistants, because the environment that built the kit had no model access. Check flags against each tool's `--help`.
 
 ## Lesson 8: Set up a loop in a repository
 
@@ -614,7 +619,7 @@ A skill is a folder with a `SKILL.md` file, in a format all three assistants rea
 | `PROMPT_plan.md`, `PROMPT_build.md` | You | The assistant, each pass | The procedure for one pass |
 | `PROMPT_review.md` | You | A separate review pass | What a fresh reviewer looks for |
 | `IMPLEMENTATION_PLAN.md` | Planning pass; you approve it; build passes tick tasks | Every pass, and `loop.sh` | Tasks left, as `- [ ]` lines |
-| `verify.sh` | You | `loop.sh`, after every pass | The gate: exit 0 means acceptable |
+| `verify.sh` | You | `loop.sh`, after every pass | Runs the project's checks |
 | `loop.sh`, `loop.conf` | Template; your settings | You run it | Runs passes, commits them, decides when to stop |
 | `.loop/last_verify.txt` | `loop.sh` | The next pass | What failed last time |
 
@@ -659,7 +664,7 @@ git add -A && git commit -m "Spec and acceptance tests for <topic>"
 git tag -f acceptance
 ```
 
-From then on `verify.sh` fails if anything in `tests/acceptance/` differs from the tagged commit, including new or deleted files. The kit's test suite checks this: a fake agent that rewrites the tests to `assert True` is rejected, and the loop ends with "no progress".
+The `acceptance` tag must point to a commit with at least one tracked, non-placeholder file under `tests/acceptance/` before you can run `./loop.sh build`. Planning can run before the tag exists. At build startup, `loop.sh` pins the tagged commit and checks the acceptance files against it. Changes, additions, deletion of individual files and removal of the entire directory prevent a successful build.
 
 **The attacks, on the example.** These results come from running each cheat against `example/tests/acceptance/`:
 
@@ -780,7 +785,7 @@ approval or Needs another cycle). The loop ignores "Complete": it runs
 | Verify | Run the relevant checks and report them | Run `./verify.sh`; after three attempts, record a blocker | One command, and a cap on retries |
 | Review | Re-read the diff with fresh context | Self-review in the pass, then a separate review pass run by the loop | The author's context is never fresh |
 | Ship | Do not commit unless authorised | Do not commit at all; the loop commits to its work branch | The rule becomes a control |
-| Report | Status: Complete, Blocked, Needs approval, Needs another cycle | The same headings, kept in the log; the loop ignores "Complete" | Only `verify.sh` decides |
+| Report | Status: Complete, Blocked, Needs approval, Needs another cycle | The same headings, kept in the log | The loop checks the result itself |
 
 **Tune with signs.** Do not try to write the perfect prompt up front. Watch the first passes, and each time the agent goes wrong, add one short line that would have prevented it. The Playbook calls these signs and suggests starting with an almost empty `AGENTS.md` for the same reason.
 
@@ -822,25 +827,26 @@ Use `loop.sh` for work with several tasks from a plan, `/goal` for one objective
 git switch -c loop/<topic>                    # the loop refuses to build on main or master
 ./loop.sh plan                                # one planning pass; it does not commit
 git add IMPLEMENTATION_PLAN.md && git commit -m "Approve plan"
-./loop.sh build 10                            # at most 10 build passes, then a review pass
+./loop.sh build 10                            # at most 10 build passes, with review if configured
 AGENT=codex PATIENCE=2 ./loop.sh build 20     # settings from the environment or loop.conf
 touch .loop/STOP                              # from another terminal: stop after this pass
 ```
 
 | Exit code | Meaning | What to do |
 | --- | --- | --- |
-| 0 | `verify.sh` passes, no `- [ ]` tasks are left, and the review added none | Review the branch and open a pull request yourself |
-| 2 | Out of passes, or spend reached `MAX_USD` | If tasks were being ticked, raise the budget; if not, split tasks |
+| 0 | Build passed: `verify.sh` passes, the approved tests are intact, no `- [ ]` tasks are left, and any configured review completed with no findings | Review the branch and open a pull request yourself |
+| 2 | Out of build passes, spend reached `MAX_USD`, or the review budget ran out | Read the plan and logs to see which budget ran out |
 | 3 | No task ticked and no failing check fixed for `PATIENCE` passes | Read `.loop/last_verify.txt` and the last log (Lesson 12) |
 | 4 | You created `.loop/STOP` | Run `./loop.sh build` again |
 | 5 | A pass wrote a question to `.loop/NEEDS_APPROVAL` | Answer it in the spec or the plan, delete the file, run again |
-| 1 | Setup error: empty or unapproved plan, wrong branch, assistant missing or not logged in | Read the message |
+| 6 | The configured review could not complete | Read the reviewer logs in `.loop/logs/` |
+| 1 | Setup error, such as an empty or unapproved plan, wrong branch, missing assistant, or missing or invalid acceptance approval for a build | Read the message |
 
 **What the loop does that a prompt cannot.** Four things happen outside the assistant, so no pass can skip them:
 
-- **Its own check.** After every pass the loop runs `./verify.sh` and saves the output for the next pass.
+- **Its own check.** After every pass the loop checks the approved acceptance tests, runs `./verify.sh` and saves the output for the next pass.
 - **Its own commits.** Passes never commit or push. The loop commits each pass to the work branch, with the pass's one-line summary and the check result in the message. Nothing leaves your machine.
-- **A fresh-context review.** When the checks pass and no tasks are left, the loop starts a new session with `PROMPT_review.md` and the full diff. The reviewer may only add `- [ ] review:` tasks to the plan; anything else it edits is set aside in `git stash`. New tasks send the loop back to building. `MAX_REVIEWS` (default 2) stops builder and reviewer from going back and forth forever. Set `REVIEW_AGENT_CMD` to review with a different assistant or model than the one that built.
+- **A fresh-context review.** When the checks pass and no tasks are left, the loop starts a new session with `PROMPT_review.md` and the full diff. The reviewer may only add `- [ ] review:` tasks to the plan. Anything else it edits is set aside in `git stash`. New tasks send the loop back to building. If the findings need another review and `MAX_REVIEWS` (default 2) has been reached, the loop exits with code 2. Review is skipped if `PROMPT_review.md` is absent or `MAX_REVIEWS=0`. Set `REVIEW_AGENT_CMD` to review with a different assistant or model than the one that built.
 - **A way to ask.** A pass that meets a high-risk or ambiguous task writes its question to `.loop/NEEDS_APPROVAL`, and the loop exits with code 5 until you answer.
 
 **One pass, per assistant.** Set `AGENT` in `loop.conf`. Each preset starts one fresh, non-interactive session and feeds it the prompt file:
@@ -877,7 +883,7 @@ Cursor's closest tool is a `stop` hook in `.cursor/hooks.json`: a script that ru
 | --- | --- | --- | --- |
 | Works with | Claude Code, Codex, Cursor, any CLI | Claude Code, Codex | Claude Code |
 | Context between passes | Fresh each pass; files only | One session | One session |
-| Who decides done | `verify.sh`, run by the loop, then a fresh reviewer | A separate model reading the transcript | The agent, by printing the phrase |
+| Who decides done | The loop uses the approved tests, `verify.sh`, the plan and any configured review | A separate model reading the transcript | The agent, by printing the phrase |
 | Stops on | Passed, budget, no progress, needs approval, STOP file | Met, judged impossible, an error you must fix, `/goal clear`, or a turn limit you wrote into the condition | The phrase, or `--max-iterations` |
 | Best for | Several tasks from a plan; unattended runs | One objective while you are nearby | Quick experiments |
 
@@ -918,6 +924,8 @@ Watch the first runs instead of walking away. Each failure you see becomes one l
 | Tests pass but the behaviour is wrong | The acceptance tests: rerun `/loop-spec`, then retag |
 | Exit 3, no progress | `last_verify.txt` first; if a task is too big, split it in the plan |
 | Exit 2 with tasks still being ticked | Raise the pass count or `MAX_USD` |
+| Exit 2 with a review budget message | Read the latest review log and findings before deciding whether to increase `MAX_REVIEWS` |
+| Exit 6, reviewer failed | Read the reviewer logs in `.loop/logs/` |
 
 The Playbook's view on plans: they are disposable, and regenerating one is cheaper than letting the loop go in circles.
 
@@ -1032,7 +1040,7 @@ Mistakes to expect from learners:
 - **Tagging tests nobody attacked.** Make everyone run the three attacks before `git tag -f acceptance`.
 - **Skipping the plan review.** A wrong plan becomes ten wrong commits. Read it before `./loop.sh build`.
 - **Asking for everything in one pass.** One task per pass, one commit per pass.
-- **Letting the agent judge itself.** A promise phrase or "done" in chat ends nothing. Point at the Part 2 diagram: only `verify.sh` ends a run with success.
+- **Letting the agent judge itself.** Point at the Part 2 diagram and show which checks the loop uses to decide when a run has succeeded.
 - **Full permissions on a laptop.** Unattended runs belong in a container or VM with minimal credentials.
 - **Skipping the fake-agent tests.** Run `bash tests/test_loop.sh` after any change to `loop.sh` or `verify.sh`, before spending on a model.
 

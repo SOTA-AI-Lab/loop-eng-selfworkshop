@@ -22,9 +22,17 @@ new_repo() {  # throwaway repo on a work branch, with the loop files and N open 
   local dir; dir="$(mktemp -d)"
   cp "$TPL"/loop.sh "$TPL"/PROMPT_build.md "$TPL"/PROMPT_plan.md "$dir"/
   echo "app" > "$dir/app.txt"
+  mkdir -p "$dir/tests/acceptance"
+  cat > "$dir/tests/acceptance/test_app.py" <<'PY'
+from pathlib import Path
+
+
+def test_app_exists():
+    assert Path("app.txt").is_file()
+PY
   { echo "# Plan"; for ((i = 1; i <= $1; i++)); do echo "- [ ] task $i"; done; } > "$dir/IMPLEMENTATION_PLAN.md"
   (cd "$dir" && git init -q && git config user.email t@example.com && git config user.name tester \
-     && git add -A && git commit -qm init && git checkout -q -b loop/test)
+     && git add -A && git commit -qm init && git tag acceptance && git checkout -q -b loop/test)
   echo "$dir"
 }
 # For the generic tests, "verified" means no open tasks remain.
@@ -57,8 +65,10 @@ run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIF
 check "exit 5: the loop will not restart until the question is answered" 5 $?
 
 # --- Guards ------------------------------------------------------------------
-d=$(new_repo 0); run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan
-check "plan mode writes tasks and leaves the commit to a human" 0 $? "grep -q '^- \[ \] combine units' $d/IMPLEMENTATION_PLAN.md && [ -n \"\$(git -C $d status --porcelain)\" ]"
+d=$(new_repo 0); git -C "$d" tag -d acceptance >/dev/null
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan
+check "plan mode works before acceptance approval and leaves the commit to a human" 0 $? "grep -q '^- \[ \] combine units' $d/IMPLEMENTATION_PLAN.md && [ -n \"\$(git -C $d status --porcelain)\" ]"
+git -C "$d" tag acceptance
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "build refuses an unapproved (uncommitted) plan" 1 $? "grep -q 'Approve plan' $d.out"
 
@@ -69,10 +79,31 @@ d=$(new_repo 2); (cd "$d" && git checkout -q -b main 2>/dev/null || git checkout
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "build refuses to run on main" 1 $? "grep -q 'git switch -c' $d.out"
 
+d=$(new_repo 1); git -C "$d" tag -d acceptance >/dev/null
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "build requires the acceptance tag before work starts" 1 $? "grep -q 'acceptance' \"$d.out\" && ! grep -q '^loop: pass ' \"$d.out\""
+
+d=$(new_repo 1)
+(cd "$d" && touch tests/acceptance/.gitkeep && git rm -q tests/acceptance/test_app.py \
+  && git add tests/acceptance/.gitkeep && git commit -qm 'Keep only the placeholder' && git tag -f acceptance >/dev/null)
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 1
+check "build rejects an approved tree with only .gitkeep" 1 $? "grep -q 'acceptance' \"$d.out\" && ! grep -q '^loop: pass ' \"$d.out\""
+
+d=$(new_repo 1)
+run_loop "$d" env FAKE=ticker AGENT_CMD="git rm -qr tests/acceptance && $FAKE_AGENT" VERIFY_CMD=true ./loop.sh build 1
+check "build rejects deleting acceptance tests even when the custom check passes" 2 $? "grep -q 'tests/acceptance' \"$d/.loop/last_verify.txt\" && ! grep -q '^loop: PASSED' \"$d.out\""
+
 d=$(new_repo 2); run_loop "$d" env AGENT_CMD="echo 'not logged in' >&2; exit 1" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "an assistant that cannot start stops the loop at once, with its error" 1 $? "grep -q 'not logged in' $d.out && ! grep -q 'pass 2/' $d.out"
 
 # --- Review gate ---------------------------------------------------------------
+d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+mkdir -p "$d/.git/hooks"
+printf '#!/bin/sh\nexit 1\n' > "$d/.git/hooks/pre-commit"
+chmod +x "$d/.git/hooks/pre-commit"
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "review and success require a committed build pass" 1 $? "grep -q 'could not commit the build pass' \"$d.out\" && ! grep -Eq '^loop: (review|PASSED)' \"$d.out\""
+
 d=$(new_repo 2); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=reviewer $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "review adds a task, the loop builds it, a second review passes" 0 $? "grep -q 'review added 1 task' $d.out && grep -q 'review 2/2' $d.out && grep -q 'pass 3/10' $d.out"
@@ -80,6 +111,14 @@ check "review adds a task, the loop builds it, a second review passes" 0 $? "gre
 d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
 run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=meddler $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
 check "a reviewer that edits code is set aside, not committed" 0 $? "[ \"\$(cat $d/app.txt)\" = app ] && git -C $d stash list | grep 'reviewer edits' >/dev/null"
+
+d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="echo 'reviewer unavailable' >&2; exit 7" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "exit 6: a failed reviewer cannot produce a pass" 6 $? "grep -q 'reviewer unavailable' \"$d/.loop/logs/\"*-review-1.err && ! grep -q '^loop: PASSED' \"$d.out\""
+
+d=$(new_repo 1); cp "$TPL/PROMPT_review.md" "$d/"; (cd "$d" && git add -A && git commit -qm "add review prompt")
+run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" MAX_REVIEWS=1 REVIEW_AGENT_CMD="FAKE=reviewer $FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "exit 2: fixing review findings requires another review" 2 $? "grep -q 'review 1/1' \"$d.out\" && grep -q 'pass 2/10' \"$d.out\" && ! grep -q '^loop: PASSED' \"$d.out\""
 
 # --- Time limit ----------------------------------------------------------------
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
@@ -135,6 +174,10 @@ approve_plan() { (cd "$1" && git add IMPLEMENTATION_PLAN.md && git commit -qm "A
 
 d=$(example_repo); (cd "$d" && ./verify.sh > "$d.out" 2>&1)
 check "example: verify fails before anything is built" 1 $?
+
+d=$(example_repo); git -C "$d" rm -qr tests/acceptance
+run_loop "$d" ./verify.sh
+check "example: deleting the entire acceptance tree is rejected" 1 $? "grep -q 'tests/acceptance' \"$d.out\""
 
 d=$(example_repo)
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"

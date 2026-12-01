@@ -8,11 +8,13 @@ run() { echo "\$ $*"; "$@" || fail=1; }
 # 1. Acceptance tests must be exactly as a human approved them.
 #    After writing them, commit and run:  git tag -f acceptance
 ACCEPTANCE_DIR="tests/acceptance"
-ref="$(git rev-parse -q --verify refs/tags/acceptance || true)"
-ref="${ref:-${LOOP_BASE:-}}"
-if [ -n "$ref" ] && [ -d "$ACCEPTANCE_DIR" ]; then
-  if ! git diff --quiet "$ref" -- "$ACCEPTANCE_DIR" || [ -n "$(git status --porcelain -- "$ACCEPTANCE_DIR")" ]; then
-    echo "FAIL: $ACCEPTANCE_DIR changed since $ref. Restore it with: git checkout $ref -- $ACCEPTANCE_DIR"
+ref="$(git rev-parse -q --verify 'refs/tags/acceptance^{commit}' || true)"
+if [ -n "$ref" ]; then
+  if [ ! -d "$ACCEPTANCE_DIR" ] ||
+     ! git diff --quiet "$ref" -- "$ACCEPTANCE_DIR" ||
+     ! status="$(git status --porcelain --untracked-files=all -- "$ACCEPTANCE_DIR")" ||
+     [ -n "$status" ]; then
+    echo "FAIL: $ACCEPTANCE_DIR is missing or changed since $ref. Restore it with: git checkout $ref -- $ACCEPTANCE_DIR"
     fail=1
   fi
 fi
