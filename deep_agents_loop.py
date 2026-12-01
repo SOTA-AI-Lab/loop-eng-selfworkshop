@@ -4,10 +4,13 @@
     export ANTHROPIC_API_KEY=...
     python deep_agents_loop.py
 
-Not run in the environment that produced this file (no network there).
-It uses only the API shown in the Deep Agents quickstart: create_deep_agent
-with model, tools and system_prompt, then agent.invoke. Check the current
-docs if a call fails: https://docs.langchain.com/oss/python/deepagents/quickstart
+Not yet run against the real library or a model. It uses only the API shown
+in the Deep Agents quickstart: create_deep_agent with model, tools and
+system_prompt, then agent.invoke with a list of messages. Those calls were
+compared with the published docs on 2026-12-01. test_deep_agents.py covers
+the tools, the exits and those arguments with a stand-in for the package.
+Check the current docs if a call fails:
+https://docs.langchain.com/oss/python/deepagents/quickstart
 
 What changes compared with harness.py: the framework runs the inner loop.
 The agent decides when to call the checker and when to try again. Your
@@ -76,7 +79,7 @@ the work is done.
 </spec>
 """
 
-if __name__ == "__main__":
+def main() -> LoopResult:
     agent = create_deep_agent(
         model=MODEL,
         tools=[read_notes, submit_solution],
@@ -86,3 +89,8 @@ if __name__ == "__main__":
     result = state["result"]
     save_notes(NOTES_FILE, result)
     print(f"exit={result.exit.value} submissions={result.iterations}")
+    return result
+
+
+if __name__ == "__main__":
+    main()
