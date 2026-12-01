@@ -46,21 +46,21 @@ Build pass 4 finished the plan and recorded 39 passing checks against
 before its deadline. The resulting exit 6 exercised the failed-review path
 with a real provider and a disposable public example.
 
-One bounded retry with the candidate unchanged confirmed all 39 checks
-again. Review reached its 85-second deadline with a second exit 6.
+Two bounded retries used the same candidate. Both confirmed all 39 checks,
+and both returned exit 6 when review reached its deadline without a receipt.
 
 ### Codex skills
 
-Each live skill check started in a disposable project with
-`bash coding_loop_kit/install-skills.sh repo codex` run from the kit by
-absolute path. Codex 0.169.1 used workspace-write mode, the repo-local
-skills, and model `gpt-6.2-sol`.
+Each live skill check started in a disposable project. From that project,
+the workshop's [installer](../coding_loop_kit/install-skills.sh) was invoked
+by absolute path with `repo codex`. Codex 0.169.1 used workspace-write mode,
+the repo-local skills, and model `gpt-6.2-sol`.
 
 | Skill | Observed result |
 | --- | --- |
 | `$loop-setup` | Installed and configured a verifier that ran the fixture's real shell check and exited 0. |
 | `$agent-loop` | Completed a supervised shell change and passed the frozen check. |
 | `$loop-iteration` | Completed one open plan task, passed the frozen check, and left a commit summary for the runner. |
-| `$loop-spec` | Wrote a specification and runnable tests that rejected the unchanged starter implementation. |
+| `$loop-spec` | Wrote a specification and runnable tests. All 13 passed for a correct implementation. An unchanged starter, a constant result, an examples-only lookup, and a version that accepted invalid inputs all failed. |
 
 The Part 1 model scripts remain optional exercises.
