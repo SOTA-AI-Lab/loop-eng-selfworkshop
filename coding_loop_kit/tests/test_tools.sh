@@ -105,6 +105,31 @@ check "live setup accepts a repository-local Git identity" "[ $rc -eq 0 ] && gre
 SETUP_TEST_SKIP_SITE=1 PYTHONPATH= run_setup --scripted; rc=$?
 check "scripted setup still requires pytest" "[ $rc -eq 1 ] && grep -q 'MISSING  pytest' \"$setup_dir/out\""
 
+# --- The acceptance folder is a setting ---------------------------------------
+d=$(new_repo)
+(cd "$d" && ACCEPTANCE_DIR=spec/acceptance bash "$KIT/add-to-repo.sh" > "$d.add" 2>&1)
+check "add-to-repo: ACCEPTANCE_DIR names the folder in the new files" "[ -f $d/spec/acceptance/.gitkeep ] && [ ! -e $d/tests/acceptance ] && grep -q 'ACCEPTANCE_DIR:-spec/acceptance}' $d/loop.conf && grep -q 'spec/acceptance' $d/PROMPT_build.md && grep -q 'spec/acceptance' $d/AGENTS.md && ! grep -rq 'tests/acceptance' $d/loop.conf $d/PROMPT_build.md $d/AGENTS.md $d/specs/_template.md"
+
+echo "my own notes" > "$d/AGENTS.md"
+sed 's/^echo "verify.sh is not configured.*$/run true/' "$d/verify.sh" > "$d/verify.tmp" && mv "$d/verify.tmp" "$d/verify.sh" && chmod +x "$d/verify.sh"
+echo "it works" > "$d/spec/acceptance/first.spec"
+check "harness_check reads the folder from loop.conf: untagged tests there do not count" "[ \"\$(level $d)\" = 2 ] && grep -q 'not locked' $d.out"
+(cd "$d" && git add -A && git commit -qm "loop files and tests" && git tag -f acceptance >/dev/null)
+check "harness_check reads the folder from loop.conf: rung 5" "[ \"\$(level $d)\" = 5 ] && grep -q 'spec/acceptance/ (1 file)' $d.out"
+
+check "harness_check notes that no project files are locked" "grep -q 'note: the tag locks these tests' $d.out && ! grep -q 'also locked' $d.out"
+printf 'LOCKED_PATHS="${LOCKED_PATHS:-package.json jest.config.js}"  # what "npm test" depends on\n' >> "$d/loop.conf"
+check "harness_check lists the files LOCKED_PATHS adds" "[ \"\$(level $d)\" = 5 ] && grep -q 'also locked: package.json jest.config.js' $d.out && ! grep -q 'note: the tag locks' $d.out"
+
+echo 'touch conf-was-run' >> "$d/loop.conf"
+check "harness_check reads loop.conf as text and never runs it" "[ \"\$(level $d)\" = 5 ] && [ ! -e $d/conf-was-run ]"
+
+d=$(new_repo); echo '# mine' > "$d/loop.conf"; (cd "$d" && ACCEPTANCE_DIR=spec/acceptance bash "$KIT/add-to-repo.sh" > "$d.add" 2>&1)
+check "add-to-repo: an existing loop.conf is kept, with a note to set the folder in it" "[ \"\$(cat $d/loop.conf)\" = '# mine' ] && grep -q 'Note:  loop.conf was already there' $d.add && [ -f $d/spec/acceptance/.gitkeep ]"
+
+d=$(new_repo); (cd "$d" && ACCEPTANCE_DIR=../elsewhere bash "$KIT/add-to-repo.sh" > "$d.add" 2>&1); rc=$?
+check "add-to-repo refuses a folder outside the repository and copies nothing" "[ $rc -eq 1 ] && grep -q 'ACCEPTANCE_DIR must be a folder inside' $d.add && [ ! -e $d/loop.sh ]"
+
 echo
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

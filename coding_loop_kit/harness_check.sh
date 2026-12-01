@@ -53,16 +53,31 @@ else
 fi
 
 # 3. Acceptance tests the agent cannot quietly change
+# Their folder and the other locked files: the environment, then loop.conf, then the default.
+# loop.conf is read as text, not run: this script changes nothing and runs nothing.
+conf_value() {  # name of a setting in loop.conf, written as NAME="${NAME:-value}" or NAME="value"
+  [ -f loop.conf ] || return 0
+  sed -n "s/^$1=//p" loop.conf | sed -n '$p' |
+    sed -e 's/[[:space:]]*#.*$//' -e 's/^"//' -e 's/"$//' -e "s/^\${$1:-//" -e 's/}$//'
+}
+acc="${ACCEPTANCE_DIR:-$(conf_value ACCEPTANCE_DIR)}"
+acc="${acc:-tests/acceptance}"; acc="${acc%/}"
+locked="${LOCKED_PATHS:-$(conf_value LOCKED_PATHS)}"
 tests=0
-if [ -d tests/acceptance ]; then tests=$(find tests/acceptance -type f ! -name .gitkeep ! -path '*/__pycache__/*' | wc -l | tr -d ' '); fi
+if [ -d "$acc" ]; then tests=$(find "$acc" -type f ! -name .gitkeep ! -path '*/__pycache__/*' | wc -l | tr -d ' '); fi
+noun=files; [ "$tests" -ne 1 ] || noun=file
 tagged=0; git rev-parse -q --verify refs/tags/acceptance >/dev/null 2>&1 && tagged=1
 if [ "$tests" -gt 0 ] && [ "$tagged" -eq 1 ]; then
-  rung 3 "Locked acceptance tests" 1 "tests/acceptance/ ($tests files), tag: acceptance" "" ""
+  rung 3 "Locked acceptance tests" 1 "$acc/ ($tests $noun), tag: acceptance${locked:+, also locked: $locked}" "" ""
+  if [ -z "$locked" ] && grep -q LOCKED_PATHS loop.sh 2>/dev/null; then
+    echo "         note: the tag locks these tests and the loop's own files, nothing else. Name the files"
+    echo "         your check depends on (test settings, package.json) in LOCKED_PATHS in loop.conf. Lesson 9."
+  fi
 elif [ "$tests" -gt 0 ]; then
   rung 3 "Locked acceptance tests" 0 "tests exist but are not locked" \
     "review and commit them, then: git tag -f acceptance" "Lesson 9"
 else
-  rung 3 "Locked acceptance tests" 0 "no files in tests/acceptance/" \
+  rung 3 "Locked acceptance tests" 0 "no files in $acc/" \
     "write a spec and its tests (the loop-spec skill does both), commit, then: git tag -f acceptance" "Lessons 3 and 9"
 fi
 

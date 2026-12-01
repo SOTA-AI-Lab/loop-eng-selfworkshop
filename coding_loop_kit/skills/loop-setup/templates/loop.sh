@@ -29,6 +29,9 @@
 #   AGENT_CMD         full command for one pass; reads the prompt on stdin (overrides AGENT)
 #   REVIEW_AGENT_CMD  command for the review pass (default: same as AGENT_CMD)
 #   VERIFY_CMD        the loop's own check (default ./verify.sh)
+#   ACCEPTANCE_DIR    folder of the tests a human approves (default
+#                     tests/acceptance). Trusted mode reads it from the
+#                     environment only.
 #   LOCKED_PATHS      more files to lock at the approved commit, separated by
 #                     spaces: the project files your checks depend on
 #   TRUSTED_VERIFY    maintainer-controlled executable outside the checkout (environment only)
@@ -75,7 +78,12 @@ RUN_TIMEOUT="${RUN_TIMEOUT:-3600}"
 VERIFY_CMD="${VERIFY_CMD:-./verify.sh}"
 PLAN="IMPLEMENTATION_PLAN.md"
 PROMPT_FILE="PROMPT_${MODE}.md"
-ACCEPTANCE_DIR="tests/acceptance"
+ACCEPTANCE_DIR="${ACCEPTANCE_DIR:-tests/acceptance}"
+ACCEPTANCE_DIR="${ACCEPTANCE_DIR%/}"
+case "/$ACCEPTANCE_DIR/" in
+  //*|*/../*|*/./*|/-*) die "ACCEPTANCE_DIR must be a folder inside the repository, written from its root (for example tests/acceptance)" ;;
+esac
+export ACCEPTANCE_DIR   # the check reads the same folder the loop guards
 REVIEW_PROMPT="PROMPT_review.md"
 REVIEW_CANDIDATE=".loop/review-candidate"
 REVIEW_RESULT=".loop/review-result"

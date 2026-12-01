@@ -27,6 +27,8 @@ each with exact values), Constraints, Out of scope. A criterion no test can
 check is a wish: make it checkable or move it to Out of scope.
 
 ## 3. Write tests/acceptance/
+
+Use the folder that ACCEPTANCE_DIR names in loop.conf if it is set to another one.
 One test per criterion, named after it, in the project's test framework (see AGENTS.md).
 - Assert exact values. Never only "returns something" or "does not raise".
 - Test every failure case.

@@ -27,12 +27,14 @@ The template files are in the `templates/` folder next to this SKILL.md.
    - loop.conf: set AGENT to the assistant the engineer uses (claude, codex or cursor).
      Set LOCKED_PATHS to the configuration files the checks in verify.sh depend on
      (for example `pytest.ini conftest.py`, `package.json` or `Makefile`), so that a
-     pass cannot change what the checks mean.
+     pass cannot change what the checks mean. If the project already keeps its
+     acceptance tests in another folder, set ACCEPTANCE_DIR to it and use that
+     name in AGENTS.md and PROMPT_build.md in place of tests/acceptance/.
    - loop.sh, Claude Code only: if a pass needs a shell command other than
      ./verify.sh, add it to `--allowedTools` in the claude preset.
 5. **Finish the layout.** Run `chmod +x loop.sh verify.sh`. Add `.loop/` and
    the language's cache folders (for example `__pycache__/`, `node_modules/`)
-   to .gitignore. Create specs/ and tests/acceptance/ (with a .gitkeep) if missing.
+   to .gitignore. Create specs/ and the acceptance folder (with a .gitkeep) if missing.
 6. **Run ./verify.sh once** and report the result. Then run `git status --short`:
    apart from the files you added, nothing new may appear. If a check left a
    report or a cache behind, add it to .gitignore or change the command. The

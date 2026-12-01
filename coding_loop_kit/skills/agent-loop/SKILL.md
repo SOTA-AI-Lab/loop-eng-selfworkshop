@@ -14,7 +14,8 @@ task, ask for one.
 
 The repository does the remembering and the checking. Use it:
 - AGENTS.md holds the project's commands and conventions. Read it first and obey it.
-- specs/ holds acceptance criteria. tests/acceptance/ holds the tests that prove them.
+- specs/ holds acceptance criteria. tests/acceptance/ holds the tests that prove them
+  (or the folder ACCEPTANCE_DIR names in loop.conf).
 - ./verify.sh is the one command that decides whether work is acceptable.
 If one of these is missing, say so under Understanding and work without it.
 Do not create them unasked.

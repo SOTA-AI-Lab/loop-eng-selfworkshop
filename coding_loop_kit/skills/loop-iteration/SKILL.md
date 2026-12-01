@@ -39,7 +39,8 @@ in files.
 - After 3 failed attempts, add a line under "## Blocked" in the plan saying
   what fails and what you tried, then go to step 6.
 - Never edit tests/acceptance/, verify.sh, loop.sh, loop.conf or
-  PROMPT_review.md: the loop rejects a pass that changes them. Never weaken,
+  PROMPT_review.md: the loop rejects a pass that changes them. If loop.conf
+  sets ACCEPTANCE_DIR, that folder is the one you never edit. Never weaken,
   skip or delete a test, suppress an error or add a broad exception to get a
   pass.
 

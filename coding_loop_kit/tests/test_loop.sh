@@ -382,6 +382,35 @@ run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" \
   TRUSTED_VERIFY="$KIT/trusted/duration-verify.sh" TRUSTED_ACCEPTANCE_SHA="$approved" ./loop.sh build 3
 check "trusted review reads the approved prompt despite a different checkout prompt" 0 $? "grep -q '^loop: PASSED' '$d.out' && grep -Fq 'This branch replaces' '$d/PROMPT_review.md'"
 
+# --- The acceptance folder is a setting ---------------------------------------
+acc_repo() {  # new_repo with the approved tests in checks/approved, named in loop.conf
+  local dir; dir="$(new_repo "$1")"
+  (cd "$dir" && mkdir checks && git mv tests/acceptance checks/approved \
+     && printf 'ACCEPTANCE_DIR="${ACCEPTANCE_DIR:-checks/approved}"\n' > loop.conf \
+     && git add -A && git commit -qm "Keep the approved tests in checks/approved" && git tag -f acceptance >/dev/null)
+  echo "$dir"
+}
+d=$(acc_repo 2); run_loop "$d" env FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 5
+check "ACCEPTANCE_DIR: the loop runs with the approved tests in another folder" 0 $? "grep -q '^loop: PASSED' '$d.out' && [ ! -e '$d/tests/acceptance' ]"
+
+d=$(acc_repo 1)
+run_loop "$d" env FAKE=ticker AGENT_CMD="echo '# weaker' >> checks/approved/test_app.py; $FAKE_AGENT" VERIFY_CMD=true ./loop.sh build 1
+check "ACCEPTANCE_DIR: a pass that edits the configured folder is rejected" 2 $? "grep -q 'checks/approved is missing or changed' '$d/.loop/last_verify.txt' && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(acc_repo 1); run_loop "$d" env ACCEPTANCE_DIR=../outside FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD=true ./loop.sh build 1
+check "ACCEPTANCE_DIR: a folder outside the repository is a setup error" 1 $? "grep -q 'ACCEPTANCE_DIR must be a folder inside the repository' '$d.out' && ! grep -q '^loop: pass ' '$d.out'"
+run_loop "$d" env ACCEPTANCE_DIR="$d/checks/approved" FAKE=ticker AGENT_CMD="$FAKE_AGENT" VERIFY_CMD=true ./loop.sh build 1
+check "ACCEPTANCE_DIR: an absolute path is a setup error" 1 $? "grep -q 'ACCEPTANCE_DIR must be a folder inside the repository' '$d.out'"
+
+# The check template reads the same setting when a person runs it by hand.
+d=$(acc_repo 1)
+sed 's/^echo "verify.sh is not configured.*$/run true/' "$TPL/verify.sh" > "$d/verify.sh"; chmod +x "$d/verify.sh"
+(cd "$d" && git add -A && git commit -qm "Add the check" && git tag -f acceptance >/dev/null)
+(cd "$d" && ./verify.sh > "$d.out" 2>&1)
+check "verify.sh run by hand reads ACCEPTANCE_DIR from loop.conf" 0 $?
+echo '# weaker' >> "$d/checks/approved/test_app.py"; (cd "$d" && ./verify.sh > "$d.out" 2>&1)
+check "verify.sh run by hand fails when the configured folder changed" 1 $? "grep -q 'checks/approved is missing or changed' '$d.out'"
+
 echo
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

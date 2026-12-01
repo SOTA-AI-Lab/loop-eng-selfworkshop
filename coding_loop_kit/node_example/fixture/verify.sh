@@ -7,8 +7,10 @@ fail=0
 run() { echo "\$ $*"; "$@" || fail=1; }
 
 # 1. Acceptance tests must be exactly as a human approved them.
+#    Their folder is ACCEPTANCE_DIR in loop.conf (default: tests/acceptance).
 #    After writing them, commit and run:  git tag -f acceptance
-ACCEPTANCE_DIR="tests/acceptance"
+if [ -z "${ACCEPTANCE_DIR:-}" ] && [ -f loop.conf ]; then . ./loop.conf; fi
+ACCEPTANCE_DIR="${ACCEPTANCE_DIR:-tests/acceptance}"
 ref="$(git rev-parse -q --verify 'refs/tags/acceptance^{commit}' || true)"
 if [ -n "$ref" ]; then
   if [ ! -d "$ACCEPTANCE_DIR" ] ||
