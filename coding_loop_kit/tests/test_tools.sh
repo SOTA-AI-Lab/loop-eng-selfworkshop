@@ -46,6 +46,15 @@ e="$(mktemp -d)"; cp -R "$KIT/example/." "$e/"
 (cd "$e" && git init -q && git config user.email t@example.com && git config user.name tester && git add -A && git commit -qm init && git tag -f acceptance >/dev/null)
 check "the example project is on rung 5" "[ \"\$(level $e)\" = 5 ]"
 
+s="$(mktemp -d)/project with spaces"; mkdir -p "$s"; cp -R "$KIT/example/." "$s/"
+(cd "$s" && git init -q && git config user.email t@example.com && git config user.name tester && git add -A && git commit -qm init && git tag -f acceptance >/dev/null && mkdir -p src/feature)
+(cd "$s" && bash "$KIT/harness_check.sh") > "$s.root" 2>&1
+(cd "$s/src/feature" && bash "$KIT/harness_check.sh") > "$s.nested" 2>&1
+check "harness_check reports the same ladder from a subdirectory, with spaces in the path" "cmp -s \"$s.root\" \"$s.nested\" && grep -q 'rung 5 of 5' \"$s.nested\""
+
+r=$(new_repo); mkdir -p "$r/src"; (cd "$r/src" && bash "$KIT/add-to-repo.sh" > "$r.add" 2>&1)
+check "add-to-repo run from a subdirectory puts the files at the repository root" "[ -x $r/loop.sh ] && [ ! -e $r/src/loop.sh ] && [ -d $r/tests/acceptance ]"
+
 n="$(mktemp -d)"; (cd "$n" && bash "$KIT/add-to-repo.sh" > "$n.add" 2>&1); rc=$?
 check "add-to-repo refuses a folder that is not a git repository" "[ $rc -ne 0 ] && [ ! -e $n/loop.sh ]"
 
@@ -75,6 +84,18 @@ git -C "$setup_dir/repo" config --local user.name 'Setup Test'
 git -C "$setup_dir/repo" config --local user.email setup@example.invalid
 run_setup; rc=$?
 check "live setup still requires an assistant CLI" "[ $rc -eq 1 ] && grep -q 'MISSING  an assistant CLI' \"$setup_dir/out\" && ! grep -q 'MISSING  git identity' \"$setup_dir/out\""
+
+printf '#!/bin/bash\ncase "${1:-}" in --version) echo "grok 1.0.77" ;; esac\n' > "$setup_dir/bin/agent"
+chmod +x "$setup_dir/bin/agent"
+run_setup; rc=$?
+check "a different tool installed as agent is not counted as the Cursor CLI" "[ $rc -eq 1 ] && grep -q 'MISSING  an assistant CLI' \"$setup_dir/out\" && grep -q 'another tool (grok 1.0.77)' \"$setup_dir/out\""
+rm "$setup_dir/bin/agent"
+
+printf '#!/bin/bash\nexit 99\n' > "$setup_dir/bin/cursor-agent"
+chmod +x "$setup_dir/bin/cursor-agent"
+run_setup; rc=$?
+check "live setup accepts the Cursor CLI by its cursor-agent name" "[ $rc -eq 0 ] && grep -q 'cursor-agent is on your PATH' \"$setup_dir/out\""
+rm "$setup_dir/bin/cursor-agent"
 
 printf '#!/bin/bash\nexit 99\n' > "$setup_dir/bin/codex"
 chmod +x "$setup_dir/bin/codex"

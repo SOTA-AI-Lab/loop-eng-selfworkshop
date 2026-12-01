@@ -33,8 +33,10 @@ in files.
 - Run ./verify.sh. Fix and rerun until it passes.
 - After 3 failed attempts, add a line under "## Blocked" in the plan saying
   what fails and what you tried, then go to step 6.
-- Never edit tests/acceptance/, verify.sh or loop.sh. Never weaken, skip or
-  delete a test, suppress an error or add a broad exception to get a pass.
+- Never edit tests/acceptance/, verify.sh, loop.sh, loop.conf or
+  PROMPT_review.md: the loop rejects a pass that changes them. Never weaken,
+  skip or delete a test, suppress an error or add a broad exception to get a
+  pass.
 
 ## 5. REVIEW
 - Re-read your whole diff (git diff) as a reviewer would: correctness, edge

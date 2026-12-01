@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # verify.sh: the loop's own check. Exit 0 only when the work is acceptable.
-# The agent may run it. The agent must never edit it.
+# The agent may run it and must never edit it: the loop rejects a pass that changes it.
+# It must leave the checkout as it found it. Send reports and caches to ignored paths.
 set -uo pipefail
 fail=0
 run() { echo "\$ $*"; "$@" || fail=1; }

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # harness_check.sh: which rungs of the harness ladder does this repository have?
 # Read-only: it looks at files and git tags and changes nothing.
-# Run it from the root of any git repository:
+# Run it from anywhere inside a git repository:
 #   bash /path/to/coding_loop_kit/harness_check.sh
 set -u
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "harness_check: run this inside a git repository" >&2; exit 1; }
+# The harness lives at the root of the repository, wherever this was called from.
+cd "$(git rev-parse --show-toplevel)" || exit 1
 
 level=0; climbing=1; next_name=""; next_how=""; next_lesson=""
 rung() {  # number, name, ok(0/1), detail, how-to-add, lesson

@@ -10,6 +10,8 @@ TPL="$KIT/skills/loop-setup/templates"
 TARGET="${1:-.}"
 cd "$TARGET"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "add-to-repo: $(pwd) is not a git repository" >&2; exit 1; }
+# The loop files belong at the root of the repository, wherever this was called from.
+cd "$(git rev-parse --show-toplevel)"
 
 added=""; kept=""
 put() {  # source, destination

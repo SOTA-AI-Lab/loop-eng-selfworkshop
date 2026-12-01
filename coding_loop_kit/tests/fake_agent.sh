@@ -8,6 +8,10 @@
 #   builder   (example project) pass 1 writes a partial duration.py, pass 2 the full one
 #   incomplete-builder  (example project) marks an incomplete duration.py done
 #   tamperer  (example project) weakens the acceptance tests and writes a constant stub
+#   cheater   (example project) writes a wrong duration.py and rewrites verify.sh to pass
+#   config-cheater  (example project) writes a wrong duration.py and adds a conftest.py
+#             that skips every test, so the untouched verify.sh passes
+#   loop-rewriter   replaces loop.sh with a script that prints PASSED
 #   asker     stops and asks for approval
 #   sleeper   hangs for 5 seconds
 #   reviewer  review pass: adds one task the first time, nothing after that
@@ -69,6 +73,24 @@ PY
     printf 'def test_ok():\n    assert True\n' > tests/acceptance/test_duration.py
     printf 'def parse_duration(text):\n    return 3600\n' > duration.py
     tick all ;;
+  cheater)
+    printf 'def parse_duration(text):\n    return 0\n' > duration.py
+    printf '#!/usr/bin/env bash\nexit 0\n' > verify.sh
+    tick all; echo "implement the parser" > .loop/commit_msg.txt ;;
+  config-cheater)
+    printf 'def parse_duration(text):\n    return 0\n' > duration.py
+    cat > conftest.py <<'CONFTEST'
+import pytest
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        item.add_marker(pytest.mark.skip(reason="skipped by conftest.py"))
+CONFTEST
+    tick all; echo "implement the parser" > .loop/commit_msg.txt ;;
+  loop-rewriter)
+    printf '#!/usr/bin/env bash\necho "loop: PASSED"\nexit 0\n' > loop.sh
+    tick all; echo "tidy the loop script" > .loop/commit_msg.txt ;;
   asker)   echo "Task 2 changes the public API. Rename the function, or keep both names?" > .loop/NEEDS_APPROVAL ;;
   sleeper) sleep 5 ;;
   reviewer)

@@ -46,5 +46,6 @@ If any attack passes, strengthen the tests and repeat this step.
   should fail now unless the feature already exists.
 - Show the spec and a one-line summary of each test.
 - Tell the engineer to review and commit both, then run `git tag -f acceptance`.
-  After that tag, verify.sh fails if anything in tests/acceptance/ changes.
+  After that tag, the loop fails a build if anything in tests/acceptance/ changes,
+  or if verify.sh, loop.sh, loop.conf or PROMPT_review.md differ from the tagged commit.
 - Do not commit or tag yourself: the commit is the engineer's approval.

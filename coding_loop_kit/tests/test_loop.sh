@@ -104,7 +104,8 @@ check "an assistant that cannot start stops the loop at once, with its error" 1 
 review_repo() {
   local dir; dir="$(new_repo "$1")"
   cp "$TPL/PROMPT_review.md" "$dir/"
-  (cd "$dir" && git add -A && git commit -qm "add review prompt")
+  # The review prompt is a locked file, so it is approved with the tests.
+  (cd "$dir" && git add -A && git commit -qm "add review prompt" && git tag -f acceptance >/dev/null)
   echo "$dir"
 }
 
@@ -234,7 +235,7 @@ for last in "\$@"; do :; done; [ "\$last" = - ] || { echo "codex stub: last argu
 prompt="\$(cat)"; case "\$prompt" in *"Build pass"*) ;; *) echo "codex stub: no prompt on stdin" >&2; exit 65 ;; esac
 FAKE=ticker exec bash "$KIT/tests/fake_agent.sh" < /dev/null
 STUB
-cat > "$stubs/agent" <<STUB
+cat > "$stubs/cursor-agent" <<STUB
 #!/usr/bin/env bash
 case " \$* " in *" -p "*) ;; *) echo "agent stub: missing -p" >&2; exit 64 ;; esac
 for last in "\$@"; do :; done; case "\$last" in *"Build pass"*) ;; *) echo "agent stub: prompt must be the last argument" >&2; exit 65 ;; esac
@@ -245,6 +246,28 @@ for a in claude codex cursor; do
   d=$(new_repo 2); run_loop "$d" env PATH="$stubs:$PATH" AGENT=$a VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
   check "AGENT=$a: the preset hands the prompt to the CLI correctly" 0 $? "grep -q 'assistant = $a' $d.out"
 done
+
+# Cursor's CLI also installs as "agent", and so does another assistant. These tests run with
+# a PATH that holds only the tools the loop needs, so they can never reach a real assistant.
+farm="$(mktemp -d)"
+for tool in bash sh env git grep sed awk sort tr head tail date mkdir rm cat cmp dirname cksum touch sleep chmod; do
+  ln -s "$(command -v "$tool")" "$farm/$tool"
+done
+printf '#!/bin/bash\nexec %q "$@"\n' "$(command -v python3)" > "$farm/python3"; chmod +x "$farm/python3"
+impostor="$(mktemp -d)"
+printf '#!/bin/bash\ncase "${1:-}" in --version) echo "grok 1.0.77"; exit 0 ;; esac\necho "impostor ran" >&2; exit 70\n' > "$impostor/agent"
+chmod +x "$impostor/agent"
+only_agent="$(mktemp -d)"; cp "$stubs/cursor-agent" "$only_agent/agent"
+both="$(mktemp -d)"; cp "$impostor/agent" "$both/agent"; cp "$stubs/cursor-agent" "$both/cursor-agent"
+
+d=$(new_repo 2); run_loop "$d" env PATH="$only_agent:$farm" AGENT=cursor VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "AGENT=cursor falls back to agent when that is the Cursor CLI's only name" 0 $? "grep -q 'assistant = cursor' $d.out"
+d=$(new_repo 2); run_loop "$d" env PATH="$both:$farm" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "cursor-agent is used when a different tool owns the agent command" 0 $? "grep -q 'assistant = cursor' $d.out && ! grep -q 'impostor ran' $d/.loop/logs/*.err"
+d=$(new_repo 2); run_loop "$d" env PATH="$impostor:$farm" AGENT=cursor VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "AGENT=cursor refuses a different tool that is installed as agent" 1 $? "grep -q 'grok 1.0.77' $d.out && ! grep -q '^loop: pass ' $d.out"
+d=$(new_repo 2); run_loop "$d" env PATH="$impostor:$farm" VERIFY_CMD="$GENERIC_VERIFY" ./loop.sh build 10
+check "auto-detection does not pick a different tool that is installed as agent" 1 $? "grep -q 'no assistant found' $d.out && grep -q 'grok 1.0.77' $d.out && ! grep -q '^loop: pass ' $d.out"
 
 # --- Installer -------------------------------------------------------------------
 h="$(mktemp -d)"; (HOME="$h" bash "$KIT/install-skills.sh" user claude codex > /dev/null 2>&1)
@@ -279,6 +302,61 @@ d=$(example_repo)
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
 run_loop "$d" env FAKE=tamperer AGENT_CMD="$FAKE_AGENT" ./loop.sh build 10
 check "example: edited acceptance tests are rejected" 3 $? "grep -q 'changed since' $d/.loop/last_verify.txt"
+
+# --- Locked files: a pass must not be able to edit the gate it has to pass -------------
+d=$(example_repo)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 2
+check "a pass that rewrites verify.sh cannot pass" 2 $? "grep -q 'locked files changed.*verify.sh' '$d/.loop/last_verify.txt' && grep -q 'verify=FAIL' '$d.out' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(example_repo)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=loop-rewriter AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 1
+check "a pass that rewrites loop.sh cannot change the running loop" 2 $? "grep -q 'locked files changed.*loop.sh' '$d/.loop/last_verify.txt' && grep -q 'BUDGET EXHAUSTED (1 passes)' '$d.out' && ! grep -q '^loop: PASSED' '$d.out'"
+
+d=$(example_repo)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+printf 'MAX_REVIEWS=0\nVERIFY_CMD=true\n' >> "$d/loop.conf"
+(cd "$d" && git add loop.conf && git commit -qm 'Loosen the settings')
+run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" ./loop.sh build 3
+check "a committed change to loop.conf stops the build until it is approved" 1 $? "grep -q 'locked files changed.*loop.conf' '$d.out' && ! grep -q '^loop: pass ' '$d.out'"
+git -C "$d" tag -f acceptance >/dev/null
+run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 3
+check "moving the tag approves the change: the looser settings now apply" 0 $? "grep -q '^loop: PASSED' '$d.out' && ! grep -q 'loop: review ' '$d.out'"
+
+# What the lock covers by default, and how LOCKED_PATHS extends it to the files a check depends on.
+d=$(example_repo)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=config-cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 2
+check "known limit: a pass that adds a conftest.py to skip the tests passes the default loop" 0 $? "grep -q '39 skipped' '$d/.loop/last_verify.txt' && grep -q '^loop: PASSED' '$d.out'"
+
+d=$(mktemp -d); cp -R "$KIT/example/." "$d/"
+printf 'LOCKED_PATHS="conftest.py pytest.ini"\n' >> "$d/loop.conf"
+(cd "$d" && git init -q && git config user.email t@example.com && git config user.name tester \
+   && git add -A && git commit -qm "spec, tests and settings" && git tag -f acceptance >/dev/null && git checkout -q -b loop/duration)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=config-cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 2
+check "LOCKED_PATHS extends the lock to the files a check depends on" 2 $? "grep -q 'locked files changed.*conftest.py' '$d/.loop/last_verify.txt' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+d=$(example_repo); approved="$(git -C "$d" rev-parse acceptance)"
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=config-cheater AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" \
+  TRUSTED_VERIFY="$KIT/trusted/duration-verify.sh" TRUSTED_ACCEPTANCE_SHA="$approved" ./loop.sh build 2
+check "trusted verification rejects the conftest.py cheat without any extra lock" 2 $? "grep -q ' failed' '$d/.loop/last_verify.txt' && ! grep -Eq '^loop: (review|PASSED)' '$d.out'"
+
+# --- A check must leave the checkout as it found it ---------------------------------
+d=$(mktemp -d); cp -R "$KIT/example/." "$d/"
+python3 - "$d/verify.sh" <<'EDIT'
+import sys
+p = sys.argv[1]; s = open(p).read()
+assert "run python3 -m pytest -q\n" in s
+open(p, "w").write(s.replace("run python3 -m pytest -q\n", "run python3 -m pytest -q --junitxml=report.xml\n"))
+EDIT
+(cd "$d" && git init -q && git config user.email t@example.com && git config user.name tester \
+   && git add -A && git commit -qm "spec and tests" && git tag -f acceptance >/dev/null && git checkout -q -b loop/duration)
+run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"
+run_loop "$d" env FAKE=builder AGENT_CMD="$FAKE_AGENT" REVIEW_AGENT_CMD="FAKE=quiet $FAKE_AGENT" ./loop.sh build 5
+check "a check that leaves a file behind stops the loop at once, with the file named" 1 $? "grep -q 'report.xml' '$d.out' && grep -q 'the check changed the checkout' '$d/.loop/last_verify.txt' && ! grep -q 'pass 2/' '$d.out' && [ -z \"\$(git -C '$d' ls-files report.xml)\" ]"
 
 d=$(example_repo); approved="$(git -C "$d" rev-parse acceptance)"
 run_loop "$d" env FAKE=planner AGENT_CMD="$FAKE_AGENT" ./loop.sh plan; approve_plan "$d"

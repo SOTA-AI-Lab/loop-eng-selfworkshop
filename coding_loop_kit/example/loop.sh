@@ -10,6 +10,8 @@
 #   - commits each pass to the current work branch; passes never commit or push
 #   - verifies the actual committed candidate; a pass saying "done" counts for nothing
 #   - requires a fresh-context review result naming that candidate before success
+#   - rejects a pass that edits the files that decide "done": the acceptance
+#     tests, verify.sh, loop.sh, loop.conf and the review prompt
 #   - stops with a reason you can act on (exit codes below)
 #
 # Exit codes
@@ -20,13 +22,15 @@
 #   4  stopped by operator (touch .loop/STOP to stop after the current pass)
 #   5  needs approval (a pass wrote its question to .loop/NEEDS_APPROVAL)
 #   6  review failed (see the review logs)
-#   1  setup error
+#   1  setup error (this includes a check that changes the checkout)
 #
 # Settings: environment variables, or loop.conf in the repository root
 #   AGENT             claude | codex | cursor (default: the first one installed)
 #   AGENT_CMD         full command for one pass; reads the prompt on stdin (overrides AGENT)
 #   REVIEW_AGENT_CMD  command for the review pass (default: same as AGENT_CMD)
 #   VERIFY_CMD        the loop's own check (default ./verify.sh)
+#   LOCKED_PATHS      more files to lock at the approved commit, separated by
+#                     spaces: the project files your checks depend on
 #   TRUSTED_VERIFY    maintainer-controlled executable outside the checkout (environment only)
 #   TRUSTED_ACCEPTANCE_SHA  full independently approved commit ID (environment only)
 #   PATIENCE          passes allowed without progress (default 3)
@@ -36,6 +40,9 @@
 #   VERIFY_TIMEOUT    seconds one verifier may run (default 300)
 #   RUN_TIMEOUT       seconds available for the run (default 3600)
 #   ALLOW_MAIN=1      allow running on main or master (not recommended)
+# The whole script is one block, so bash reads all of it before it runs any of
+# it. A pass that edits this file cannot change the loop that is already running.
+{
 set -uo pipefail
 started=$SECONDS
 
@@ -89,6 +96,28 @@ if [ "$MAX_REVIEWS" -gt 0 ] && { [ "$TRUSTED_MODE" -eq 1 ] || [ -f "$REVIEW_PROM
   REVIEW_ENABLED=1
 fi
 
+# Files that decide what "done" means. In the default mode they must match the
+# approved commit, like the acceptance tests. Trusted mode takes them from
+# outside the checkout, so it does not need this.
+LOCKED=(verify.sh loop.sh loop.conf "$REVIEW_PROMPT")
+set -f
+for locked_path in ${LOCKED_PATHS:-}; do LOCKED+=("$locked_path"); done
+set +f
+
+check_locked() {
+  [ "$TRUSTED_MODE" -eq 0 ] || return 0
+  local committed uncommitted changed
+  committed="$(git diff --name-only "$APPROVED_ACCEPTANCE" HEAD -- "${LOCKED[@]}")" || return 1
+  uncommitted="$(git status --porcelain --untracked-files=all -- "${LOCKED[@]}")" || return 1
+  changed="$(printf '%s\n%s\n' "$committed" "$(printf '%s\n' "$uncommitted" | sed 's/^...//')" | sed '/^$/d' | sort -u | tr '\n' ' ')"
+  if [ -n "$changed" ]; then
+    echo "FAIL: locked files changed since the approved commit: $changed"
+    echo "      A pass must not edit them. Restore one with: git checkout $APPROVED_ACCEPTANCE -- <file>"
+    echo "      If the change is yours, approve it before a build: commit it, then git tag -f acceptance"
+    return 1
+  fi
+}
+
 check_acceptance() {
   local tagged status
   tagged="$(git rev-parse -q --verify 'refs/tags/acceptance^{commit}' || true)"
@@ -103,6 +132,7 @@ check_acceptance() {
     echo "FAIL: $ACCEPTANCE_DIR is missing or changed since the approved acceptance commit."
     return 1
   fi
+  check_locked
 }
 
 # One pass = one fresh, non-interactive session. Each preset reads the prompt on stdin.
@@ -114,18 +144,40 @@ preset() {
     codex)  echo 'codex exec --sandbox workspace-write -' ;;
     # Cursor takes the prompt as an argument. --force runs every action without asking:
     # use a container or VM, or remove --force to allow file edits only.
-    cursor) echo 'agent -p --force --output-format json "$(cat)"' ;;
+    cursor) echo "$CURSOR_BIN"' -p --force --output-format json "$(cat)"' ;;
     *) return 1 ;;
+  esac
+}
+# Cursor's CLI installs as cursor-agent and as agent. Another assistant also
+# installs a command called agent, so prefer the name that cannot be mistaken,
+# and ask an "agent" command what it is before using it.
+CURSOR_BIN=""; other_note=""
+find_cursor() {
+  local version
+  if command -v cursor-agent >/dev/null 2>&1; then CURSOR_BIN=cursor-agent; return 0; fi
+  command -v agent >/dev/null 2>&1 || return 0
+  version="$(agent --version 2>/dev/null < /dev/null | sed -n '1p' || true)"
+  case "$version" in
+    *[Gg]rok*) other_note=" The agent command on this machine is another tool (it reports: $version)." ;;
+    *) CURSOR_BIN=agent ;;
   esac
 }
 if [ -z "${AGENT_CMD:-}" ]; then
   if [ -z "${AGENT:-}" ]; then
-    for c in claude codex agent; do
+    for c in claude codex; do
       if command -v "$c" >/dev/null 2>&1; then AGENT="$c"; break; fi
     done
-    [ "${AGENT:-}" = agent ] && AGENT=cursor
+    if [ -z "${AGENT:-}" ]; then
+      find_cursor
+      [ -z "$CURSOR_BIN" ] || AGENT=cursor
+    fi
+  elif [ "$AGENT" = cursor ]; then
+    find_cursor
   fi
-  [ -n "${AGENT:-}" ] || die "no assistant found. Install Claude Code, Codex or the Cursor CLI, or set AGENT_CMD."
+  [ -n "${AGENT:-}" ] || die "no assistant found. Install Claude Code, Codex or the Cursor CLI, or set AGENT_CMD.$other_note"
+  if [ "$AGENT" = cursor ] && [ -z "$CURSOR_BIN" ]; then
+    die "AGENT=cursor, but the Cursor CLI was not found.$other_note Install it, check that cursor-agent is on your PATH, or set AGENT_CMD."
+  fi
   AGENT_CMD="$(preset "$AGENT")" || die "unknown AGENT=$AGENT (use claude, codex or cursor, or set AGENT_CMD)"
   command -v "${AGENT_CMD%% *}" >/dev/null 2>&1 || die "AGENT=$AGENT, but '${AGENT_CMD%% *}' is not installed or not on PATH. Set AGENT in loop.conf to the assistant you use."
   echo "loop: assistant = $AGENT"
@@ -245,8 +297,10 @@ check_candidate() {  # require the exact checked commit and clean tracked work
   check_acceptance
 }
 
+verify_left=""
 verify_candidate() {
   local candidate="$1" status
+  verify_left=""
   printf 'candidate %s\n' "$candidate"
   check_candidate "$candidate" || return 1
   if [ "$TRUSTED_MODE" -eq 1 ]; then
@@ -257,6 +311,14 @@ verify_candidate() {
   status=$?
   if [ "$status" -eq 124 ]; then
     echo "FAIL: verifier timed out (limit ${VERIFY_TIMEOUT}s, bounded by the run deadline)."
+    return "$status"
+  fi
+  # The check ran on a clean checkout of the candidate. Whatever differs now, the check did.
+  verify_left="$(git status --porcelain --untracked-files=all 2>/dev/null | sed -n '1,10p')"
+  if [ -n "$verify_left" ]; then
+    echo "FAIL: the check changed the checkout:"
+    printf '%s\n' "$verify_left" | sed 's/^/  /'
+    return 1
   fi
   [ "$status" -eq 0 ] || return "$status"
   check_candidate "$candidate"
@@ -368,6 +430,13 @@ for ((pass = 1; pass <= MAX_PASSES; pass++)); do
       echo "loop: BUDGET EXHAUSTED (verification timed out); read .loop/last_verify.txt"
       exit 2
     fi
+    if [ -n "$verify_left" ]; then
+      # Stop now: the next pass would commit these files, and no pass can fix a check.
+      echo "loop: SETUP ERROR: the check left changes that git does not ignore:" >&2
+      printf '%s\n' "$verify_left" | sed 's/^/  /' >&2
+      echo "loop: a check must leave the checkout as it found it. Add its output to .gitignore or write it outside the repository, commit that, and run again." >&2
+      exit 1
+    fi
     if [ "$verify_status" -eq 0 ]; then ok=1; else ok=0; fi
     done_n=$(count_tasks xX); open=$(count_tasks ' ')
     echo "loop: verify=$([ "$ok" -eq 1 ] && echo pass || echo FAIL) done=$done_n open=$open spent=\$$spent_display"
@@ -444,3 +513,4 @@ for ((pass = 1; pass <= MAX_PASSES; pass++)); do
 done
 echo "loop: BUDGET EXHAUSTED ($MAX_PASSES passes)"
 exit 2
+}

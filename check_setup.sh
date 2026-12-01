@@ -78,7 +78,7 @@ if [ "$mode" = live ]; then
   echo
   echo "Assistants (you need at least one)"
   found=0
-  for pair in "claude:Claude Code" "codex:Codex" "agent:Cursor CLI"; do
+  for pair in "claude:Claude Code" "codex:Codex"; do
     cmd="${pair%%:*}"; name="${pair#*:}"
     if have "$cmd"; then
       ok "$name: $cmd is on your PATH"
@@ -90,6 +90,28 @@ if [ "$mode" = live ]; then
       note "$name: not installed"
     fi
   done
+  # The Cursor CLI installs as cursor-agent and as agent. Another assistant also
+  # installs a command called agent, so that name alone does not prove which tool it is.
+  if have cursor-agent; then
+    ok "Cursor CLI: cursor-agent is on your PATH"
+    found=$((found + 1))
+  elif have agent; then
+    agent_version="$(agent --version 2>/dev/null < /dev/null)"
+    agent_version="${agent_version%%$'\n'*}"
+    case "$agent_version" in
+      *[Gg]rok*)
+        note "the agent command here is another tool ($agent_version), not the Cursor CLI."
+        note "    The loop will not run it as Cursor. To use it, set AGENT_CMD yourself." ;;
+      *)
+        ok "Cursor CLI: agent is on your PATH"
+        found=$((found + 1)) ;;
+    esac
+  elif [ -x "$HOME/.local/bin/cursor-agent" ] || [ -x "$HOME/.local/bin/agent" ]; then
+    note "Cursor CLI is installed in ~/.local/bin, which is not on your PATH. Add this line to $profile and open a new terminal:"
+    note "    export PATH=\"\$HOME/.local/bin:\$PATH\""
+  else
+    note "Cursor CLI: not installed"
+  fi
   if [ "$found" -eq 0 ]; then
     miss "an assistant CLI" "install one: Claude Code, Codex or the Cursor CLI (commands are in the workbook's setup section)"
   else
