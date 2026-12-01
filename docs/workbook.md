@@ -154,7 +154,7 @@ The script looks at each item above, changes nothing, and prints the exact fix f
 | Shell profile for PATH changes | `~/.zshrc` | `~/.bashrc` |
 | Time limit for a hung pass | `gtimeout`, from `brew install coreutils` | `timeout`, built in |
 | bash | Version 3.2 is included; the scripts avoid newer features | Version 4 or 5 |
-| Tested when this was written | No. The scripts were written for macOS and reviewed, but not run on one | Yes |
+| Tested when this was written | Partly. All 51 tests pass on macOS in the repository's CI. The install steps and the setup check were not run on a Mac | Yes |
 
 If something fails on a Mac, run `check_setup.sh` and the kit tests first. Their output names what to fix.
 

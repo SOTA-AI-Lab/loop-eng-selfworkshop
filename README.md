@@ -76,7 +76,9 @@ Each rung is useful without the next. You can stop at any rung.
 
 ## What has been tested, and what has not
 
-Tested, on Linux and without a model: 51 automated tests.
+Tested without a model: 51 automated tests. The GitHub Actions workflow in this
+repository runs them on Linux and on macOS (bash 3.2) for every push and pull
+request.
 
 ```bash
 python3 -m pytest -q                         # 7 passed: the Part 1 loop
@@ -91,9 +93,8 @@ Not tested when this was published:
   assistant and stub binaries. Flags come from each tool's documentation as of
   November 2026, so check them against `--help`.
 - The four skills, which need a real assistant.
-- Anything on a real Mac. The scripts avoid GNU-only commands and are written
-  for bash 3.2, and the GitHub Actions workflow in this repository runs the
-  tests on macOS. That workflow's first run is also its first test.
+- The install steps and `check_setup.sh` on a real Mac. CI covers the tests
+  only.
 - The two Part 1 scripts that call a model, `llm_agent.py` and
   `deep_agents_loop.py`.
 
