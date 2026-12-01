@@ -208,7 +208,9 @@ to a scratch folder, runs the loop through the preset, then checks the result
 itself: the tests pass at the final commit, the review receipt is `clean` for
 that commit, the approved files are unchanged and the checkout is clean. It
 prints a record with versions, settings and the loop's status lines, and no
-prompt, code or credentials. Paste it into a "Run report" issue.
+prompt, code or credentials. The record is also saved in the folder you ran
+the script from, as `live-check-<assistant>-<time>.md`, which git ignores.
+Paste it into a "Run report" issue.
 
 The full run spends money or quota. The Claude Code run in
 [docs/validation.md](../docs/validation.md) reported about $0.34. It stops at

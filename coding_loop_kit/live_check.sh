@@ -12,6 +12,7 @@
 #
 # Options:   --passes N   build passes allowed (default 5)
 #            --keep       keep the scratch project after a run that passed
+#            --no-save    print the record without saving it
 # Settings from the environment, with the defaults this script uses:
 #            MAX_USD=4 PASS_TIMEOUT=900 VERIFY_TIMEOUT=120 RUN_TIMEOUT=2400 MAX_REVIEWS=2
 #
@@ -19,18 +20,21 @@
 # that check in a container or VM, and add ALLOW_FORCE=1 to say that you have.
 #
 # The record holds versions, settings and the loop's status lines. It holds no
-# prompt, no code and no credentials. Paste it into a "Run report" issue.
+# prompt, no code and no credentials. It is printed, and saved in the folder
+# you ran this from as live-check-<assistant>-<time>.md. Paste it into a
+# "Run report" issue.
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 die() { echo "live_check: $*" >&2; exit 1; }
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
 
-name=""; mode=run; passes=5; keep=0
+name=""; mode=run; passes=5; keep=0; save=1; start_dir="$PWD"
 while [ $# -gt 0 ]; do
   case "$1" in
     claude|codex|cursor|scripted) [ -z "$name" ] || die "name one assistant"; name="$1" ;;
     --flags) mode=flags ;;
     --keep) keep=1 ;;
+    --no-save) save=0 ;;
     --passes) shift; passes="${1:-}" ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 1 ;;
@@ -168,8 +172,7 @@ fi
 [ -z "$dirty" ] || add_problem "the run left uncommitted files"
 
 yesno() { if [ "$1" -eq 0 ]; then echo "$2"; else echo "$3"; fi; }
-cat <<REPORT
-
+cat > "$work/record.md" <<REPORT
 ## Live check: $name, $(date -u '+%Y-%m-%d %H:%M UTC')
 
 | | |
@@ -192,6 +195,16 @@ Status lines from the build:
 
 $(grep '^loop: ' "$work/build.log" | tail -n 12 | sed 's/^/    /')
 REPORT
+echo; cat "$work/record.md"
+if [ "$save" -eq 1 ]; then
+  record="$start_dir/live-check-$name-$(date -u '+%Y%m%d-%H%M%S').md"
+  echo
+  if cp "$work/record.md" "$record" 2>/dev/null; then
+    echo "Record saved to $record"
+  else
+    echo "The record could not be saved in $start_dir. Copy it from above."
+  fi
+fi
 
 if [ -z "$problems" ] && [ "$keep" -eq 0 ]; then
   cd / && rm -rf "$work"

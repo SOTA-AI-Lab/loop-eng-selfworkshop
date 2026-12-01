@@ -147,7 +147,7 @@ exec bash "$KIT/tests/fake_live_agent.sh"
 STUB
 printf '#!/bin/sh\necho "2026.11.30-stub"\n' > "$lc/bin/cursor-agent"
 chmod +x "$lc/bin/claude" "$lc/bin/cursor-agent"
-live() { PATH="$lc/bin:$PATH" bash "$KIT/live_check.sh" "$@" > "$lc/out" 2>&1; }
+live() { (cd "$lc" && PATH="$lc/bin:$PATH" bash "$KIT/live_check.sh" "$@") > "$lc/out" 2>&1; }  # records land in $lc
 
 live; rc=$?
 check "live_check without an assistant prints its usage" "[ $rc -eq 1 ] && grep -q 'live_check.sh claude --flags' $lc/out"
@@ -180,10 +180,11 @@ check "live_check lists exactly the flags the presets in loop.sh pass" "[ $? -eq
 # A whole run through the claude preset, with the stub as the assistant. AGENT_CMD=false
 # would fail every pass if the check used it instead of the preset.
 FAKE_COST=0 AGENT_CMD=false live claude --passes 3; rc=$?
-check "live_check: a run through the preset passes and prints its record" "[ $rc -eq 0 ] && grep -q '^| Result | PASSED |' $lc/out && grep -q '39 passed' $lc/out && grep -q 'clean, for the final commit' $lc/out && grep -q '^| Assistant | claude: 9.9.9' $lc/out && grep -q '^| Approved tests and locked files | unchanged |' $lc/out && ! grep -q 'scratch project and its logs' $lc/out"
+check "live_check: a run through the preset passes and prints its record" "[ $rc -eq 0 ] && grep -q '^| Result | PASSED |' $lc/out && grep -q '39 passed' $lc/out && grep -q 'clean, for the final commit' $lc/out && grep -q '^| Assistant | claude: 9.9.9' $lc/out && grep -q '^| Approved tests and locked files | unchanged |' $lc/out && ! grep -q 'scratch project and its logs' $lc/out && grep -q '^| Result | PASSED |' $lc/live-check-claude-*.md && grep -q \"Record saved to $lc/live-check-claude-\" $lc/out"
 
-FAKE_COST=0 FAKE_LIVE_BUILD=stuck live claude --passes 2; rc=$?
-check "live_check: a run that does not pass says why and keeps its logs" "[ $rc -eq 1 ] && grep -q '^| Result | FAILED: the build exited 2; the check fails at the final commit' $lc/out && grep -q 'scratch project and its logs are in' $lc/out"
+rm -f "$lc"/live-check-*.md
+FAKE_COST=0 FAKE_LIVE_BUILD=stuck live claude --passes 2 --no-save; rc=$?
+check "live_check: a run that does not pass says why and keeps its logs" "[ $rc -eq 1 ] && grep -q '^| Result | FAILED: the build exited 2; the check fails at the final commit' $lc/out && grep -q 'scratch project and its logs are in' $lc/out && ! ls $lc/live-check-*.md >/dev/null 2>&1"
 
 echo
 echo "$pass passed, $failed failed"

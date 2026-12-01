@@ -81,7 +81,9 @@ bash coding_loop_kit/live_check.sh codex
 ALLOW_FORCE=1 bash coding_loop_kit/live_check.sh cursor   # in a container or VM only
 ```
 
-The script itself is tested with a stub in place of the assistant. Its first
+Each run prints its record and saves it as `live-check-<assistant>-<time>.md`
+in the folder it was started from. The script itself is tested with a stub in
+place of the assistant. Its first
 run against each real CLI is still to come, like the runs it records.
 
 ## Not yet covered by a live run

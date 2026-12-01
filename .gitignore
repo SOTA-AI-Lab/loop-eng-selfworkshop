@@ -15,3 +15,6 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# Records written by coding_loop_kit/live_check.sh
+live-check-*.md
