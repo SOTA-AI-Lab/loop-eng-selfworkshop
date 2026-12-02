@@ -50,6 +50,37 @@ with a real provider and a disposable public example.
 Two bounded retries used the same candidate. Both confirmed all 39 checks,
 and both returned exit 6 when review reached its deadline without a receipt.
 
+### Recorded run through a relay
+
+On 1 December 2026 the loop at commit `a7856bf` ran the duration fixture
+with a real model on Linux x86_64, Bash 5.2 and Python 3.13. The assistant
+CLI in that workspace could not reach a model, so the run used the loop's
+`AGENT_CMD` hook: a relay script handed each pass's prompt to a fresh Claude
+Sonnet session with file and shell access to the project folder. This
+checks `loop.sh` with a real model. It does not check the `claude`, `codex`
+or `cursor` presets.
+
+| Step | Observed |
+| --- | --- |
+| Check before the work | Exit 1, as it should |
+| `./loop.sh plan` | Exit 0, five open tasks. The plan was read and approved by commit |
+| `./loop.sh build 10` | Pass 1 did one task, `verify=FAIL`. Pass 2 finished the other four, `verify=pass`. Review 1 of 2 in a fresh session. `loop: PASSED`, exit 0 |
+| Final commit | `b2beeee54bf9f29fddb0e377a27d7b76be5ae55c`: 39 tests pass, and the receipt reads `clean` for that SHA |
+| Approved tests and locked files | Unchanged, with the shipped `LOCKED_PATHS` list in force |
+| Checkout after the run | Clean |
+| Spend | Not reported by the relay. The four sessions used about 274,000 tokens, of which roughly 60,000 per session was the host tool's own overhead |
+
+A second review of the same commit by Claude Opus returned `findings`: the
+second build pass had ticked the checkbox in the plan's legend line. The
+loop reported "review added 1 task(s)" and, with a budget of one pass, exit
+2. The plan template was reworded afterwards so that a blanket tick cannot
+change its legend.
+
+The same session ran two exercises once each: Lesson 6 exercise 2 with the
+prompts of `llm_agent.py`, and the one-session build of Lesson 11 exercise
+2. The [answer key](answer-key.md) has the results under "Run once with a
+model".
+
 ### Maintainer reruns with the live check
 
 Later on 1 December 2026 the maintainer ran `coding_loop_kit/live_check.sh`
@@ -98,15 +129,14 @@ of the assistant. The maintainer has run it against all three real CLIs; see
 
 ## Not yet covered by a recorded live run
 
-The recorded checks in the table ran before five changes to the runner: the
-lock on `verify.sh`, `loop.sh`, `loop.conf` and the review prompt, the rule
-that a check must leave the checkout clean, Cursor detection by
-`cursor-agent`, the `ACCEPTANCE_DIR` setting, and the default list in
-`LOCKED_PATHS`. Scripted tests cover all five. The maintainer reruns came
-after the first three and left no record. A recorded run should confirm that
-a real pass and a real reviewer finish under the lock: the reviewer writes
-`.loop/review-result` and may add tasks to the plan, and neither file is
-locked.
+The recorded preset checks in the table ran before five changes to the
+runner: the lock on `verify.sh`, `loop.sh`, `loop.conf` and the review
+prompt, the rule that a check must leave the checkout clean, Cursor
+detection by `cursor-agent`, the `ACCEPTANCE_DIR` setting, and the default
+list in `LOCKED_PATHS`. Scripted tests cover all five, and the relay run
+above shows a real pass and a real reviewer finishing under the lock. What
+is still missing is a kept record of each preset after those changes: the
+maintainer reruns came after the first three and left none.
 
 The Lesson 7 script is optional. It has tests of its own tools against a
 stand-in for the `deepagents` package, and has not been run against the real

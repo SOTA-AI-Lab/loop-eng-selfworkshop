@@ -496,7 +496,7 @@ export ANTHROPIC_API_KEY=...
 python3 llm_agent.py      # run it twice and compare attempts
 ```
 
-This script was not run when this workbook was built. If the model name in the file is not one you can use, change `MODEL`.
+The script's own API call has not been run by this project. Its prompts were run once with Claude Sonnet through a relay, and the [answer key](answer-key.md) records what happened. If the model name in the file is not one you can use, change `MODEL`.
 
 **Exercises.**
 

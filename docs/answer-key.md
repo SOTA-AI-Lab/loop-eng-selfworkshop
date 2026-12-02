@@ -4,11 +4,12 @@ Answers for the exercises in the [workbook](workbook.md).
 
 Try each exercise before you read its answer. Lessons 0 and 13 have no exercises; their checkpoints are the check.
 
-Each answer starts with one of three labels:
+Each answer starts with one of four labels:
 
 - **Checked:** the result came from running the code in the companion folder.
 - **Open:** there is no single answer. The text says what a good one looks like.
-- **Needs a model:** it depends on a real assistant run, which was not possible when this key was written. The text says what to expect.
+- **Run once with a model:** the result came from one real model run on 1 December 2026. Models differ and change, so treat it as one data point and compare it with yours. The [validation records](validation.md#recorded-run-through-a-relay) say how the run was made.
+- **Needs a model:** it depends on a real assistant run that has not been made. The text says what to expect.
 
 Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests from the `loop_workshop` folder with `python3 -m pytest -q answers/`.
 
@@ -54,12 +55,14 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 ## Lesson 6: Memory, and a real model
 
 1. **Checked.** With the scripted agent, `python3 run_demo.py` takes three attempts with empty notes and one with notes from the first run. The second run receives the reminder about valid combined durations and the required error for invalid input. **Optional model exercise.** Record attempts and total tokens on both runs. A model may pass on the first try both times. Notes make the prompt longer, so compare both measures.
-2. **Needs a model.** In this optional exercise the checker still enforces the omitted requirement. Watch for a failure message about the expected `ValueError` and see whether the agent fixes it. Keep requirements in the spec so the first attempt can use them.
+2. **Run once with a model.** The run did not show what the exercise is for. With criterion 5 cut from the spec, Claude Sonnet's first attempt scored 33 of 33. It matched the whole string against one pattern and raised `ValueError` for anything else, so `""`, `"abc"`, `"30m1h"`, `"1h1h"` and `"90"` were all rejected without the spec asking. No feedback was needed. A capable model often adds the validation a careful engineer would.
+
+   The checker still enforces the cut criterion, and that part is **checked**: a solution that adds up whatever units it finds scores 26 of 33, with feedback lines such as `parse_duration('abc') returned 0, expected ValueError`. If your model's first attempt does that, the next prompt carries those lines and the second attempt should fix them. Keep requirements in the spec so the first attempt can use them, and do not count on the model to guess them.
 3. **Checked.** See `run_loop` in `answers/solutions.py`. It gains `max_tokens` and reads `agent.tokens_used` before each attempt, returning with budget exhausted once the limit is reached. `ModelAgent` already counts tokens. The test uses a scripted agent that adds 1000 tokens per call: with `max_tokens=2000` it stops after 2 attempts.
 
 ## Lesson 7: The same loop in Deep Agents
 
-1. **Needs a model.** Expect similar attempt counts and more tokens for Deep Agents, because its system prompt, planning and tool calls are overhead on a small task. Expect fewer lines of your own code: the `for` loop, the prompt building and the code extraction disappear. The balance shifts on tasks that need the agent to explore files, where the framework's tools start to earn their cost.
+1. **Needs a model.** This lesson is optional and the run needs the `deepagents` package. Expect similar attempt counts and more tokens for Deep Agents, because its system prompt, planning and tool calls are overhead on a small task. Expect fewer lines of your own code: the `for` loop, the prompt building and the code extraction disappear. The balance shifts on tasks that need the agent to explore files, where the framework's tools start to earn their cost.
 2. **Checked** for the first half, and now a test in `test_deep_agents.py`. Calling `submit_solution` seven times with a wrong answer gives: call 4 returns "No progress in the last attempts. Stop now.", calls 5 to 7 return "The loop has ended. Stop and report.", and the attempt count stays at 4. For the second guard, Deep Agents returns a LangGraph graph, and LangGraph caps the steps of a run with `recursion_limit`. Pass it in the config: `agent.invoke({...}, {"recursion_limit": 50})`. LangGraph's own default is 25, and it raises an error when the cap is hit. See [the LangGraph docs](https://docs.langchain.com/oss/python/langgraph/errors/GRAPH_RECURSION_LIMIT). This half was not run.
 3. **Open.** Example: "False finish: the final message says done, but the last `submit_solution` result in the log is not PASSED." A good sentence says where to look and what to compare, so a teammate can check it without reading the whole log.
 
@@ -95,10 +98,24 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 
 ## Lesson 11: Run it three ways
 
-1. **Checked.** In the no-account walkthrough, three plan tasks become two build commits, followed by one fresh-context review and exit 0. The terminal shows `verify=FAIL` on the first pass and `verify=pass` on the second. Match the candidate in `.loop/last_verify.txt` to the clean receipt in `.loop/review-result`. For a live assistant, record the result you get and use reported cost if available.
-2. **Needs a model.** Expect `/goal` to finish in one session and use fewer tokens on a task this small, because nothing is re-read between passes. Expect no commits unless you ask for them, so the history is one large diff, and no separate reviewer. The loop's advantage grows with the number of tasks: one session keeps accumulating context, while each pass starts clean.
+1. **Checked.** In the no-account walkthrough, three plan tasks become two build commits, followed by one fresh-context review and exit 0. The terminal shows `verify=FAIL` on the first pass and `verify=pass` on the second. Match the candidate in `.loop/last_verify.txt` to the clean receipt in `.loop/review-result`. For a live assistant, record the result you get and use reported cost if available. One real run with Claude Sonnet planned five tasks and finished them in two build passes and one clean review, with exit 0.
+2. **Run once with a model.** Claude Sonnet did both builds from the same approved plan of five tasks.
+
+   | | `loop.sh build 10` | One session with the goal text |
+   | --- | --- | --- |
+   | Sessions | 4: plan, two build passes, review | 1 |
+   | Result | Exit 0, 39 tests pass | Goal met, 39 tests pass |
+   | Commits | 2, one per pass, each with its own message | None: one uncommitted diff |
+   | Review | A fresh session returned `clean` for the final commit | None |
+   | Tokens | About 274,000 across the four sessions | About 65,000 |
+
+   The first build pass did one task and left `verify=FAIL`. The second finished the other four. The one session wrote the whole file in one round. Each session carried a fixed overhead of roughly 60,000 tokens from the tool that hosted it, so read the token row as a ratio: on a task this small the loop cost about four times as much, because every pass starts by reading the same files again. The one session was a model session given the goal text from Lesson 11, not the `/goal` command, so no second model judged the condition.
+
+   The loop's advantage grows with the number of tasks: one session keeps accumulating context, while each pass starts clean.
 3. **Checked.** Exit code 2. The loop runs out of passes after one. Exit 3 needs `PATIENCE` passes in a row without progress, and this single pass made progress by ticking a task.
-4. **Needs a model.** A second model often finds different problems, since it has different blind spots. The findings worth having are about behaviour the spec requires and no test checks, and about changes outside the spec. Finding nothing on a small task is fine. If the reviewer lists style preferences, tighten `PROMPT_review.md`. `MAX_REVIEWS` already limits the back-and-forth.
+4. **Run once with a model.** The second reviewer found something the first let pass. Claude Sonnet built the code and did the first review. It returned `clean`, and mentioned in passing that the plan's legend line had been reworded. Claude Opus reviewed the same commit and returned `findings` with one task: the second build pass had ticked the checkbox in the plan's legend along with the four tasks, so the legend read `"- [x] task" is open`. The diff confirms it. No test checks that line and the spec does not cover it, which is what a reviewer is for. Both reviewers also noticed that tabs and line breaks are accepted between parts where the spec mentions spaces, and both judged it too small to block a merge. Neither listed style preferences.
+
+   The plan template has since been reworded so that a blanket tick cannot change its legend. In general, a second model has different blind spots. The findings worth having are about behaviour the spec requires and no test checks, and about changes outside the spec. Finding nothing on a small task is fine. If the reviewer lists style preferences, tighten `PROMPT_review.md`. `MAX_REVIEWS` already limits the back-and-forth.
 
 ## Lesson 12: Operate and tune it
 
