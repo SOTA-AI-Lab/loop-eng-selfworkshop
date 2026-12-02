@@ -49,7 +49,7 @@ This workbook calls that folder `loop_workshop`. Part 1 is the Python files at i
 **Before you start the full course.** Pick a repository of your own whose tests run with one command, and a small real task it does not implement yet. Keep a clean pre-feature commit so you can build the same task twice. The full course also needs:
 
 - git, with a local or global identity for your project
-- Python 3.10+ and pytest; commands are written with `python3`
+- Python 3.10+ and pytest; commands are written with `python3`. The optional Lesson 7 needs Python 3.11+
 - bash (on Windows, use WSL)
 - one assistant CLI, installed and logged in
 
@@ -456,7 +456,7 @@ The first score varies a little between runs because of the random cases. One sc
 - The same agent with `max_attempts=2` proves the budget exit.
 - `stuck()` submits the same wrong answer forever. It proves the no-progress exit fires after `patience` stale attempts.
 
-`test_loop.py` holds seven automated tests covering these, including one that confirms the agent actually receives the checker's feedback. Run them with `python3 -m pytest -q`, which reports 11 passed: these seven and four for the Lesson 7 script.
+`test_loop.py` holds seven automated tests covering these, including one that confirms the agent actually receives the checker's feedback. Run them with `python3 -m pytest -q`, which reports 13 passed: these seven and six for the Lesson 6 and Lesson 7 scripts.
 
 **Exercises.**
 
@@ -528,7 +528,7 @@ With a framework, the inner loop moves inside the agent and your harness shrinks
 | What you give up | Nothing | Seeing every step; exact control of each prompt |
 | Who says "done" | The checker | The checker |
 
-Read the exit recorded by the tool. For the model exercise below, activate the workshop virtual environment and use an Anthropic API key. You can complete the course without this lesson.
+Read the exit recorded by the tool. For the model exercise below, activate the workshop virtual environment and use an Anthropic API key. The `deepagents` package needs Python 3.11 or later, one version above the rest of the workshop. On an older Python, `pip` answers that it cannot find a version of the package. You can complete the course without this lesson.
 
 ```
 python3 -m pip install deepagents

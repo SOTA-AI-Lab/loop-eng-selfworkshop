@@ -157,14 +157,14 @@ see [Future work](docs/workbook.md#future-work).
 
 ## What has been tested, and what has not
 
-Tested without a model: 120 automated tests and two scripted walkthroughs.
+Tested without a model: 122 automated tests and two scripted walkthroughs.
 GitHub Actions runs them on Linux for every push and pull request. A second
 workflow runs them on macOS (bash 3.2). It is separate because hosted Mac
 runners are not always available, and a missing runner should not hide the
 state of the code.
 
 ```bash
-python3 -m pytest -q                         # 11 passed: the Part 1 loop and the Lesson 7 script's own logic
+python3 -m pytest -q                         # 13 passed: the Part 1 loop and the two model scripts' own logic
 python3 -m pytest -q answers/                # 8 passed: the answer key's code
 bash coding_loop_kit/tests/test_loop.sh      # 66 passed: loop.sh, the file lock, verifier, presets, installer, example
 bash coding_loop_kit/tests/test_tools.sh     # 35 passed: setup check, harness check, installer, and the live check with a stub

@@ -95,3 +95,20 @@ def test_main_hands_the_documented_arguments_to_the_library(loop):
     assert calls["invoke"] == {"messages": [{"role": "user", "content": "Implement the spec."}]}
     assert result.exit is Exit.PASSED and result.iterations == 2
     assert module.NOTES_FILE.read_text().startswith("- ")  # the failed attempt left a lesson for the next run
+
+
+def test_without_the_package_the_script_says_what_it_needs(monkeypatch):
+    monkeypatch.setitem(sys.modules, "deepagents", None)  # makes "import deepagents" fail
+    monkeypatch.delitem(sys.modules, "deep_agents_loop", raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        importlib.import_module("deep_agents_loop")
+    assert "Python 3.11 or later" in str(stopped.value) and "pip install deepagents" in str(stopped.value)
+
+
+def test_the_model_script_names_the_python_it_needs(monkeypatch):
+    monkeypatch.setattr(sys, "version_info", (3, 9, 6, "final", 0))
+    monkeypatch.delitem(sys.modules, "llm_agent", raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        importlib.import_module("llm_agent")
+    assert "Python 3.10 or later" in str(stopped.value) and "this is Python 3.9" in str(stopped.value)
+    monkeypatch.delitem(sys.modules, "llm_agent", raising=False)

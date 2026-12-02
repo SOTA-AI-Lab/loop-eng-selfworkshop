@@ -1,6 +1,6 @@
 """Lesson 7: the same task with LangChain Deep Agents.
 
-    pip install deepagents
+    pip install deepagents        (the package needs Python 3.11 or later)
     export ANTHROPIC_API_KEY=...
     python deep_agents_loop.py
 
@@ -17,10 +17,20 @@ The agent decides when to call the checker and when to try again. Your
 harness shrinks to two tools and an outer budget, and the final verdict
 still comes from your checker, never from the agent's own report.
 """
+import sys
 import tempfile
 from pathlib import Path
 
-from deepagents import create_deep_agent
+try:
+    from deepagents import create_deep_agent
+except ImportError as error:
+    if error.name != "deepagents":
+        raise
+    raise SystemExit(
+        "deep_agents_loop.py needs the deepagents package, and that package needs Python 3.11 or later.\n"
+        f"This is Python {sys.version_info[0]}.{sys.version_info[1]}. With Python 3.11 or later active, run:\n"
+        "    python3 -m pip install deepagents"
+    ) from error
 
 from checker import check
 from harness import Attempt, Exit, LoopResult

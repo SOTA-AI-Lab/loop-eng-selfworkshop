@@ -4,11 +4,21 @@
     export ANTHROPIC_API_KEY=...
     python llm_agent.py
 
-Not run in the environment that produced this file (no network there).
-The harness, checker and memory it plugs into are tested in test_loop.py.
+The script's own API call has not been run by this project. Its prompts were
+run once through a relay: see the answer key. The harness, checker and
+memory it plugs into are tested in test_loop.py.
 """
+from __future__ import annotations
+
 import re
+import sys
 from pathlib import Path
+
+if sys.version_info < (3, 10):
+    raise SystemExit(
+        f"This workshop needs Python 3.10 or later, and this is Python {sys.version_info[0]}.{sys.version_info[1]}.\n"
+        "Activate the workshop's virtual environment first: see Setup in docs/workbook.md."
+    )
 
 from checker import check
 from harness import run_loop

@@ -7,7 +7,7 @@ lists the information needed for new reports.
 
 ## Scripted paths
 
-The automated matrix runs 120 tests on Linux and macOS, plus the
+The automated matrix runs 122 tests on Linux and macOS, plus the
 [structured-skill walkthrough](../coding_loop_kit/skill_example/README.md)
 and the [Node walkthrough](../coding_loop_kit/node_example/README.md).
 The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
@@ -140,4 +140,7 @@ maintainer reruns came after the first three and left none.
 
 The Lesson 7 script is optional. It has tests of its own tools against a
 stand-in for the `deepagents` package, and has not been run against the real
-package or a model.
+package or a model. A first attempt on the maintainer's Mac on 1 December
+2026 stopped at the install: the package needs Python 3.11 or later, and the
+shell had an older one. The workbook now states that requirement, and both
+model scripts say which Python they need.
