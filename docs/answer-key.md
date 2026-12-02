@@ -64,9 +64,15 @@ Worked code for the Part 1 exercises is in `answers/solutions.py`. Run its tests
 
 ## Lesson 7: The same loop in Deep Agents
 
-1. **Run once with a model.** Both versions passed at the first try with `claude-sonnet-5-5`: `llm_agent.py` in one attempt and 690 tokens, `deep_agents_loop.py` in one submission, on deepagents 0.7.44. Your own code shrinks, as expected: about 70 lines in `deep_agents_loop.py` against about 105 in `harness.py` and `llm_agent.py` together, because the `for` loop, the prompt building and the code extraction disappear.
+1. **Run once with a model.** Both versions passed at the first try with `claude-sonnet-5-5`, on deepagents 0.7.44.
 
-   The token half is still an expectation. The Deep Agents script printed no count when it was run, and prints one now. Expect a larger number than 690, because the framework's system prompt, planning and tool calls are overhead on a small task. The balance shifts on tasks that need the agent to explore files, where the framework's tools start to earn their cost.
+   | | `llm_agent.py` | `deep_agents_loop.py` |
+   | --- | --- | --- |
+   | Attempts | 1 | 1 submission |
+   | Tokens | 690 | 14,771 |
+   | Lines of your own code | About 105, with `harness.py` | About 70 |
+
+   The same task cost about 21 times as many tokens in Deep Agents, because the framework's system prompt, planning and tool calls are overhead on a small task. Your own code shrinks: the `for` loop, the prompt building and the code extraction disappear. The balance shifts on tasks that need the agent to explore files, where the framework's tools start to earn their cost.
 2. **Checked** for the first half, and now a test in `test_deep_agents.py`. Calling `submit_solution` seven times with a wrong answer gives: call 4 returns "No progress in the last attempts. Stop now.", calls 5 to 7 return "The loop has ended. Stop and report.", and the attempt count stays at 4. For the second guard, Deep Agents returns a LangGraph graph, and LangGraph caps the steps of a run with `recursion_limit`. Pass it in the config: `agent.invoke({...}, {"recursion_limit": 50})`. LangGraph's own default is 25, and it raises an error when the cap is hit. See [the LangGraph docs](https://docs.langchain.com/oss/python/langgraph/errors/GRAPH_RECURSION_LIMIT). This half was not run.
 3. **Open.** Example: "False finish: the final message says done, but the last `submit_solution` result in the log is not PASSED." A good sentence says where to look and what to compare, so a teammate can check it without reading the whole log.
 

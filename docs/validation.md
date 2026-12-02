@@ -83,18 +83,19 @@ model".
 
 ### The two model scripts
 
-The maintainer ran both Part 1 model scripts on 1 December 2026 at commit
-`a493078`, on a Mac with Python 3.12.16 in a fresh conda environment and an
-Anthropic API key. The output was kept.
+The maintainer ran both Part 1 model scripts on 1 December 2026, on a Mac
+with Python 3.12.16 in a fresh conda environment and an Anthropic API key.
+The output was kept.
 
 | Script | Packages | Output |
 | --- | --- | --- |
-| `llm_agent.py` (Lesson 6) | anthropic 2.16.0 | `exit=passed attempts=1 tokens=690`, attempt 1 scored 33 of 33 |
-| `deep_agents_loop.py` (Lesson 7) | deepagents 0.7.44, langchain 1.5.2, langgraph 1.2.25, langchain-anthropic 1.7.13 | `exit=passed submissions=1` |
+| `llm_agent.py` (Lesson 6) at `a493078` | anthropic 2.16.0 | `exit=passed attempts=1 tokens=690`, attempt 1 scored 33 of 33 |
+| `deep_agents_loop.py` (Lesson 7) at `a493078` | deepagents 0.7.44, langchain 1.5.2, langgraph 1.2.25, langchain-anthropic 1.7.13 | `exit=passed submissions=1` |
+| `deep_agents_loop.py` again at `ea28a8a` | The same | `exit=passed submissions=1 tokens=14771` |
 
-Both used the model named in the scripts, `claude-sonnet-5-5`. The Deep
-Agents script printed no token count at that commit. It prints one now, and
-that line has only been tested with a stand-in for the package.
+All three runs used the model named in the scripts, `claude-sonnet-5-5`.
+The second Deep Agents run was made to read the token count, which the
+script began printing at `ea28a8a`.
 
 ### Maintainer reruns with the live check
 
@@ -157,5 +158,4 @@ The Lesson 7 script has now run against the real package, as recorded under
 "The two model scripts". A first attempt the same day stopped at the
 install: the package needs Python 3.11 or later, and the shell had an older
 one. The workbook now states that requirement, and both model scripts say
-which Python they need. Still unmeasured: the token count of a Deep Agents
-run, which the script began printing after the recorded run.
+which Python they need.

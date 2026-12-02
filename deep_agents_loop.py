@@ -4,13 +4,12 @@
     export ANTHROPIC_API_KEY=...
     python deep_agents_loop.py
 
-Run once against the real library on 2026-12-01: deepagents 0.7.44 on Python
-3.12 passed in one submission. The token count this script prints was added
-after that run and has only been tested with a stand-in for the package. It
-uses only the API shown in the Deep Agents quickstart: create_deep_agent with
-model, tools and system_prompt, then agent.invoke with a list of messages.
-test_deep_agents.py covers the tools, the exits and those arguments with the
-stand-in. Check the current docs if a call fails:
+Run against the real library on 2026-12-01: deepagents 0.7.44 on Python 3.12
+passed in one submission and reported 14,771 tokens. It uses only the API
+shown in the Deep Agents quickstart: create_deep_agent with model, tools and
+system_prompt, then agent.invoke with a list of messages. test_deep_agents.py
+covers the tools, the exits and those arguments with a stand-in for the
+package. Check the current docs if a call fails:
 https://docs.langchain.com/oss/python/deepagents/quickstart
 
 What changes compared with harness.py: the framework runs the inner loop.

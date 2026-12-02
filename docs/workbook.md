@@ -536,7 +536,7 @@ export ANTHROPIC_API_KEY=...
 python3 deep_agents_loop.py
 ```
 
-This script uses only the calls shown in the quickstart (`create_deep_agent` with a model, tools and system prompt, then `invoke`). Those calls were compared with the published docs on December 1, 2026, and `test_deep_agents.py` tests the two tools, the three exits and those arguments against a stand-in for the package. The script was run once against the real library on that day, with deepagents 0.7.44, and passed in one submission. The library changes often, so check the quickstart if a call fails.
+This script uses only the calls shown in the quickstart (`create_deep_agent` with a model, tools and system prompt, then `invoke`). Those calls were compared with the published docs on December 1, 2026, and `test_deep_agents.py` tests the two tools, the three exits and those arguments against a stand-in for the package. The script was run against the real library on that day, with deepagents 0.7.44. It passed in one submission and used 14,771 tokens, against 690 for `llm_agent.py` on the same spec. The library changes often, so check the quickstart if a call fails.
 
 **Exercises.**
 
