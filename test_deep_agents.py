@@ -97,6 +97,26 @@ def test_main_hands_the_documented_arguments_to_the_library(loop):
     assert module.NOTES_FILE.read_text().startswith("- ")  # the failed attempt left a lesson for the next run
 
 
+def test_main_reports_the_tokens_the_library_returns(loop, capsys):
+    module, calls = loop
+
+    def model(tools):
+        tools["submit_solution"](GOOD)
+        usage = lambda n: types.SimpleNamespace(usage_metadata={"total_tokens": n})
+        return {"messages": [types.SimpleNamespace(usage_metadata=None), usage(1200), usage(300)]}
+
+    calls["model"] = model
+    module.main()
+    assert capsys.readouterr().out.strip() == "exit=passed submissions=1 tokens=1500"
+
+
+def test_main_survives_a_result_without_token_counts(loop, capsys):
+    module, calls = loop
+    calls["model"] = lambda tools: tools["submit_solution"](GOOD)  # returns a string, not a state
+    assert module.main().exit is Exit.PASSED
+    assert capsys.readouterr().out.strip() == "exit=passed submissions=1 tokens=not reported"
+
+
 def test_without_the_package_the_script_says_what_it_needs(monkeypatch):
     monkeypatch.setitem(sys.modules, "deepagents", None)  # makes "import deepagents" fail
     monkeypatch.delitem(sys.modules, "deep_agents_loop", raising=False)

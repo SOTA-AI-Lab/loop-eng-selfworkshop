@@ -4,12 +4,13 @@
     export ANTHROPIC_API_KEY=...
     python deep_agents_loop.py
 
-Not yet run against the real library or a model. It uses only the API shown
-in the Deep Agents quickstart: create_deep_agent with model, tools and
-system_prompt, then agent.invoke with a list of messages. Those calls were
-compared with the published docs on 2026-12-01. test_deep_agents.py covers
-the tools, the exits and those arguments with a stand-in for the package.
-Check the current docs if a call fails:
+Run once against the real library on 2026-12-01: deepagents 0.7.44 on Python
+3.12 passed in one submission. The token count this script prints was added
+after that run and has only been tested with a stand-in for the package. It
+uses only the API shown in the Deep Agents quickstart: create_deep_agent with
+model, tools and system_prompt, then agent.invoke with a list of messages.
+test_deep_agents.py covers the tools, the exits and those arguments with the
+stand-in. Check the current docs if a call fails:
 https://docs.langchain.com/oss/python/deepagents/quickstart
 
 What changes compared with harness.py: the framework runs the inner loop.
@@ -89,16 +90,30 @@ the work is done.
 </spec>
 """
 
+def tokens_used(final_state) -> str:
+    """Tokens of the main agent's model calls, for the comparison in Lesson 7.
+
+    LangChain puts a usage_metadata dict on each model message. If the
+    library's result does not look like that, say so and never fail the run.
+    """
+    try:
+        usages = [getattr(m, "usage_metadata", None) for m in final_state["messages"]]
+        counts = [u["total_tokens"] for u in usages if u]
+        return str(sum(counts)) if counts else "not reported"
+    except Exception:
+        return "not reported"
+
+
 def main() -> LoopResult:
     agent = create_deep_agent(
         model=MODEL,
         tools=[read_notes, submit_solution],
         system_prompt=SYSTEM_PROMPT,
     )
-    agent.invoke({"messages": [{"role": "user", "content": "Implement the spec."}]})
+    final_state = agent.invoke({"messages": [{"role": "user", "content": "Implement the spec."}]})
     result = state["result"]
     save_notes(NOTES_FILE, result)
-    print(f"exit={result.exit.value} submissions={result.iterations}")
+    print(f"exit={result.exit.value} submissions={result.iterations} tokens={tokens_used(final_state)}")
     return result
 
 

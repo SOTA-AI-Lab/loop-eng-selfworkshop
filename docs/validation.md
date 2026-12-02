@@ -7,7 +7,7 @@ lists the information needed for new reports.
 
 ## Scripted paths
 
-The automated matrix runs 122 tests on Linux and macOS, plus the
+The automated matrix runs 124 tests on Linux and macOS, plus the
 [structured-skill walkthrough](../coding_loop_kit/skill_example/README.md)
 and the [Node walkthrough](../coding_loop_kit/node_example/README.md).
 The [duration walkthrough](../README.md#no-account-walkthrough) reproduces an
@@ -81,6 +81,21 @@ prompts of `llm_agent.py`, once for each criterion it cuts, and the
 one-session build of Lesson 11 exercise 2. The [answer key](answer-key.md) has the results under "Run once with a
 model".
 
+### The two model scripts
+
+The maintainer ran both Part 1 model scripts on 1 December 2026 at commit
+`a493078`, on a Mac with Python 3.12.16 in a fresh conda environment and an
+Anthropic API key. The output was kept.
+
+| Script | Packages | Output |
+| --- | --- | --- |
+| `llm_agent.py` (Lesson 6) | anthropic 2.16.0 | `exit=passed attempts=1 tokens=690`, attempt 1 scored 33 of 33 |
+| `deep_agents_loop.py` (Lesson 7) | deepagents 0.7.44, langchain 1.5.2, langgraph 1.2.25, langchain-anthropic 1.7.13 | `exit=passed submissions=1` |
+
+Both used the model named in the scripts, `claude-sonnet-5-5`. The Deep
+Agents script printed no token count at that commit. It prints one now, and
+that line has only been tested with a stand-in for the package.
+
 ### Maintainer reruns with the live check
 
 Later on 1 December 2026 the maintainer ran `coding_loop_kit/live_check.sh`
@@ -138,9 +153,9 @@ above shows a real pass and a real reviewer finishing under the lock. What
 is still missing is a kept record of each preset after those changes: the
 maintainer reruns came after the first three and left none.
 
-The Lesson 7 script is optional. It has tests of its own tools against a
-stand-in for the `deepagents` package, and has not been run against the real
-package or a model. A first attempt on the maintainer's Mac on 1 December
-2026 stopped at the install: the package needs Python 3.11 or later, and the
-shell had an older one. The workbook now states that requirement, and both
-model scripts say which Python they need.
+The Lesson 7 script has now run against the real package, as recorded under
+"The two model scripts". A first attempt the same day stopped at the
+install: the package needs Python 3.11 or later, and the shell had an older
+one. The workbook now states that requirement, and both model scripts say
+which Python they need. Still unmeasured: the token count of a Deep Agents
+run, which the script began printing after the recorded run.

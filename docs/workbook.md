@@ -456,7 +456,7 @@ The first score varies a little between runs because of the random cases. One sc
 - The same agent with `max_attempts=2` proves the budget exit.
 - `stuck()` submits the same wrong answer forever. It proves the no-progress exit fires after `patience` stale attempts.
 
-`test_loop.py` holds seven automated tests covering these, including one that confirms the agent actually receives the checker's feedback. Run them with `python3 -m pytest -q`, which reports 13 passed: these seven and six for the Lesson 6 and Lesson 7 scripts.
+`test_loop.py` holds seven automated tests covering these, including one that confirms the agent actually receives the checker's feedback. Run them with `python3 -m pytest -q`, which reports 15 passed: these seven and eight for the Lesson 6 and Lesson 7 scripts.
 
 **Exercises.**
 
@@ -496,7 +496,7 @@ export ANTHROPIC_API_KEY=...
 python3 llm_agent.py      # run it twice and compare attempts
 ```
 
-The script's own API call has not been run by this project. Its prompts were run once with Claude Sonnet through a relay, and the [answer key](answer-key.md) records what happened. If the model name in the file is not one you can use, change `MODEL`.
+The script was run once on December 1, 2026 and passed in one attempt. The [answer key](answer-key.md) records that run, and two more made with the same prompts for exercise 2. If the model name in the file is not one you can use, change `MODEL`.
 
 **Exercises.**
 
@@ -536,7 +536,7 @@ export ANTHROPIC_API_KEY=...
 python3 deep_agents_loop.py
 ```
 
-This script uses only the calls shown in the quickstart (`create_deep_agent` with a model, tools and system prompt, then `invoke`). Those calls were compared with the published docs on December 1, 2026, and `test_deep_agents.py` tests the two tools, the three exits and those arguments against a stand-in for the package. The script has not been run against the real library or a model, and the library changes often, so check the quickstart if a call fails.
+This script uses only the calls shown in the quickstart (`create_deep_agent` with a model, tools and system prompt, then `invoke`). Those calls were compared with the published docs on December 1, 2026, and `test_deep_agents.py` tests the two tools, the three exits and those arguments against a stand-in for the package. The script was run once against the real library on that day, with deepagents 0.7.44, and passed in one submission. The library changes often, so check the quickstart if a call fails.
 
 **Exercises.**
 
