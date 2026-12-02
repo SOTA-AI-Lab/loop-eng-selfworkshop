@@ -501,7 +501,7 @@ The script's own API call has not been run by this project. Its prompts were run
 **Exercises.**
 
 1. Compare the two scripted runs. If you chose the Anthropic API exercise, also run `llm_agent.py` twice and record attempts and tokens. Did the notes help in each comparison?
-2. If you chose the API exercise, work in a disposable copy. Remove `notes.md` in that copy, cut the spec's criterion 5 (invalid input), and run again. Watch how the feedback carries the missing requirement.
+2. If you chose the API exercise, work in a disposable copy. Remove `notes.md` in that copy, cut the spec's criterion 3 (spaces between parts), and run again. Watch how the feedback carries the missing requirement, and read the line the run adds to `notes.md`. Then restore criterion 3, cut criterion 5 (invalid input) instead, and run once more. For which cut did the model need the checker, and why?
 3. Add a token budget: stop with the budget exit when `tokens_used` passes a limit.
 
 **Build your setup.** Write `AGENTS.md` at the root of your repository: the exact commands to install, test, lint and typecheck, and where the code, specs and acceptance tests live. Keep it under 40 lines. Codex and Cursor read it as it is. For Claude Code, add a `CLAUDE.md` whose only line is `@AGENTS.md`. This file is your loop's long-term memory. Unlike `notes.md` in this lesson, you own and edit it.

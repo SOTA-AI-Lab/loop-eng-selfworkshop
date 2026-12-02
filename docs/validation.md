@@ -76,9 +76,9 @@ loop reported "review added 1 task(s)" and, with a budget of one pass, exit
 2. The plan template was reworded afterwards so that a blanket tick cannot
 change its legend.
 
-The same session ran two exercises once each: Lesson 6 exercise 2 with the
-prompts of `llm_agent.py`, and the one-session build of Lesson 11 exercise
-2. The [answer key](answer-key.md) has the results under "Run once with a
+The same day's sessions ran two exercises: Lesson 6 exercise 2 with the
+prompts of `llm_agent.py`, once for each criterion it cuts, and the
+one-session build of Lesson 11 exercise 2. The [answer key](answer-key.md) has the results under "Run once with a
 model".
 
 ### Maintainer reruns with the live check
